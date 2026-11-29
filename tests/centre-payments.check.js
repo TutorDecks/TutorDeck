@@ -164,9 +164,9 @@ const shot = async (page, name) => { if (SC) { await page.waitForTimeout(350); a
     await page.click("[data-rev='0']"); await page.waitForSelector(".td-dlg");
     ok(/Reverse this payment\?/.test(await text(page, ".td-dlg-t")), tag + "reversing asks for a reason");
     // B10-FIX F2: an empty reason must not close the dialog in silence: the red "Say why" line shows in the sheet and nothing is reversed
+    // B11-POLISH: the dialog STAYS OPEN and the red line is inside it
     await page.click(".td-dlg [data-yes]"); await page.waitForTimeout(300);
-    ok(await page.locator("#cp-msg.err").count() === 1 && /Say why/.test(await text(page, "#cp-msg")) && await page.locator("[data-rev='0']").count() === 1, tag + "an empty reason: red \"Say why\" line, nothing reversed");
-    await page.click("[data-rev='0']"); await page.waitForSelector(".td-dlg");
+    ok(await page.locator(".td-dlg").count() === 1 && /Say why/.test(await text(page, ".td-dlg-err")) && await page.locator("#cp-msg.err").count() === 0, tag + "an empty reason: dialog stays open with the red \"Say why\" line inside, nothing reversed");
     await page.fill(".td-dlg-in", "Entered against the wrong family"); await page.click(".td-dlg [data-yes]");
     await page.waitForFunction(() => /Reversed/.test(document.querySelector("#cm-sb").textContent));
     ok(/Still owed\s*S\$99\.00/.test((await text(page, "#cm-sb")).replace(/\n/g, "")) && await page.locator("[data-rev]").count() === 0, tag + "after the reversal INV-1 owes S$99.00 again; the old payment stays listed as Reversed");
