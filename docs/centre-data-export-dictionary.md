@@ -23,6 +23,7 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 - **Import bookkeeping** (`import_items`): The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv.
 - **Statement fingerprints** (`statement_fingerprints`): Scrambled fingerprints of bank-statement lines, kept only so the same statement line is never matched twice. They hold no readable data; the matches themselves are in statement_matches.csv.
 - **Billing-provider record** (`org_subscriptions`): TutorDeck's billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files.
+- **Hidden family suggestions** (`family_hint_dismissals`): Which "possibly the same family" suggestions staff chose to hide. A scrambled key only; nothing a person would read, and no business record.
 
 ## Files
 
@@ -74,6 +75,7 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 | `fee_plans.csv` | `org_plans` | TutorDeck fee plans |
 | `monthly_fee_records.csv` | `platform_fee_snapshots` | Monthly TutorDeck fee records |
 | `support_access.csv` | `support_access_grants` | Support access |
+| `family_changes.csv` | `family_events` | Family changes |
 
 ## `centre_profile.csv` — Centre profile
 
@@ -180,6 +182,7 @@ One row per family (household). Students link to a family.
 | `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
 | `name` | Family name. |
 | `phone_key` | The family's phone number in a plain form used to match siblings. |
+| `merged_into` | Blank for a normal family. If this family was merged into another, that family's id (its students and parents moved there; its old invoices and payments keep this family). |
 | `created_at` | When the row was created (UTC). |
 
 ## `parents_guardians.csv` — Parents and guardians
@@ -928,5 +931,26 @@ Each time you let TutorDeck support look at your data, and until when.
 | `reason` | Reason. |
 | `expires_at` | Access ended or ends (UTC). |
 | `revoked_at` | When it was withdrawn (UTC). |
+| `created_at` | When the row was created (UTC). |
+
+## `family_changes.csv` — Family changes
+
+Every time staff moved a student, merged or split families, split a merge back or moved family credit, with the reason they gave. Never edited.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
+| `kind` | move, merge, split, merge_undo or credit_transfer. |
+| `household_id` | The family left / kept / split / credit taken from (families.csv id). |
+| `household_name` | That family's name (looked up for you). |
+| `other_household_id` | The family joined / absorbed / created / credit given to (families.csv id). |
+| `other_household_name` | That family's name (looked up for you). |
+| `student_ids` | The students moved (students.csv ids). |
+| `guardian_ids` | The parents or guardians moved (parents_guardians.csv ids). |
+| `cents` | Credit moved, in cents. |
+| `reverses_id` | For a split back: the merge it reversed. |
+| `reason` | The reason staff gave. |
+| `summary` | Counts of what else changed (draft invoices cancelled and so on). |
+| `created_by` | Who did it (the person's name; "Former member" if they have since left the centre). |
 | `created_at` | When the row was created (UTC). |
 

@@ -38,7 +38,7 @@
       ["id", C.id], ["membership_id", "The tutor (people_tutors_and_staff.csv id)."], ["method", "bank, paynow_mobile or paynow_uen."], ["bank_name", "Bank, for a bank account."],
       ["paynow_id", "PayNow mobile number or UEN (masked unless you chose full numbers)."], ["account_no", "Bank account number (masked unless you chose full numbers)."],
       ["account_holder", "Name on the account (first letter only unless you chose full numbers)."], ["created_at", "When these details were saved (UTC)."]]],
-    ["households", "families.csv", "Families", "One row per family (household). Students link to a family.", [["id", C.id], ["name", "Family name."], ["phone_key", "The family's phone number in a plain form used to match siblings."], ["created_at", C.created]]],
+    ["households", "families.csv", "Families", "One row per family (household). Students link to a family.", [["id", C.id], ["name", "Family name."], ["phone_key", "The family's phone number in a plain form used to match siblings."], ["merged_into", "Blank for a normal family. If this family was merged into another, that family's id (its students and parents moved there; its old invoices and payments keep this family)."], ["created_at", C.created]]],
     ["guardians", "parents_guardians.csv", "Parents and guardians", "Parents' and guardians' names and contact details. This is personal data under the PDPA: keep this file private.", [
       ["id", C.id], ["household_id", "The family (families.csv id)."], ["name", "Parent or guardian's name."], ["relation", "Relationship to the student."], ["phone", "Phone number."], ["email", "Email address."], ["created_at", C.created]]],
     ["students", "students.csv", "Students", "One row per student, including those who have left (see active and end_date).", [
@@ -177,7 +177,13 @@
       ["per_student_cents", "Per-student fee, in cents."], ["fee_cents", "Fee charged, in cents."], ["billable", "False for a free pilot month."], ["waived_reason", "Why a month was waived."],
       ["override_students", "Agreed student number used, if any."], ["computed_at", "When it was worked out (UTC)."]]],
     ["support_access_grants", "support_access.csv", "Support access", "Each time you let TutorDeck support look at your data, and until when.", [
-      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]]
+      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]],
+    ["family_events", "family_changes.csv", "Family changes", "Every time staff moved a student, merged or split families, split a merge back or moved family credit, with the reason they gave. Never edited.", [
+      ["id", C.id], ["kind", "move, merge, split, merge_undo or credit_transfer."], ["household_id", "The family left / kept / split / credit taken from (families.csv id)."], ["household_name", "That family's name (looked up for you)."],
+      ["other_household_id", "The family joined / absorbed / created / credit given to (families.csv id)."], ["other_household_name", "That family's name (looked up for you)."],
+      ["student_ids", "The students moved (students.csv ids)."], ["guardian_ids", "The parents or guardians moved (parents_guardians.csv ids)."], ["cents", "Credit moved, in cents."],
+      ["reverses_id", "For a split back: the merge it reversed."], ["reason", "The reason staff gave."], ["summary", "Counts of what else changed (draft invoices cancelled and so on)."],
+      ["created_by", C.who("Who did it")], ["created_at", C.created]]]
   ].map(function (t) { return { tbl: t[0], file: t[1], title: t[2], about: t[3], cols: t[4] }; });
   // what is never in the export, each with its reason (the same words are in the database catalogue)
   var EXCLUDED = [
@@ -186,7 +192,8 @@
     { tbl: "org_notifications", title: "In-app notices", reason: "In-app notices addressed to individual users. They are not business records and name login accounts." },
     { tbl: "import_items", title: "Import bookkeeping", reason: "The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv." },
     { tbl: "statement_fingerprints", title: "Statement fingerprints", reason: "Scrambled fingerprints of bank-statement lines, kept only so the same statement line is never matched twice. They hold no readable data; the matches themselves are in statement_matches.csv." },
-    { tbl: "org_subscriptions", title: "Billing-provider record", reason: "TutorDeck's billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files." }
+    { tbl: "org_subscriptions", title: "Billing-provider record", reason: "TutorDeck's billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files." },
+    { tbl: "family_hint_dismissals", title: "Hidden family suggestions", reason: "Which \"possibly the same family\" suggestions staff chose to hide. A scrambled key only; nothing a person would read, and no business record." }
   ];
   var NEVER = [
     "Passwords, login tokens and anything from the login system.",

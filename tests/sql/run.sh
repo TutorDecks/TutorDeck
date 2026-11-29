@@ -233,7 +233,17 @@ if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did n
 echo "PASS undoing b10_fix puts stmt_queue back exactly"
 $P -f db/migration_b10_fix_down.sql                         # safe to run twice
 $P -f db/migration_b10_fix.sql                              # and again: the shipped state
+FDEFS_BEFORE_FAM=$(fdefs)
+$P -f db/migration_family_tools.sql                         # FAMILY TOOLS (LAST link): add / move / merge / split families, hints, family credit transfer; replaces only org_export_catalog
+$P -f db/migration_family_tools.sql                         # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/family_tools_test.sql
+$P -f db/migration_family_tools_down.sql
+if [ "$FDEFS_BEFORE_FAM" != "$(fdefs)" ]; then echo "FAIL: undoing family_tools did not put every function back exactly"; exit 1; fi
+echo "PASS undoing family_tools puts every function back exactly"
+$P -f db/migration_family_tools_down.sql                    # safe to run twice
+$P -f db/migration_family_tools.sql                         # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_family_tools_down.sql
 $P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql
 $P -f db/migration_b9_fix_down.sql

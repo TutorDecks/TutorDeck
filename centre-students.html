@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Centre students · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=366">
+<link rel="stylesheet" href="assets/css/app.css?v=367">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .cs-wrap{max-width:820px;display:flex;flex-direction:column;gap:14px}
@@ -116,14 +116,48 @@
   .cs-fam{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 13px;margin:0 0 14px;font-size:13.5px}
   .field textarea{width:100%;min-height:68px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff;color:var(--ink);resize:vertical;box-sizing:border-box}
   .field textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(15,118,110,.18)}
+  /* ---- family tools (Students → Families) ---- */
+  .cs-pager[hidden]{display:none}
+  .fm-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--warn);color:#fff;font-size:12px;font-weight:800;margin-left:4px}
+  .fm-hints{border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin:0 0 12px;background:var(--bg)}
+  .fm-hints h3{margin:0 0 4px;font-size:14.5px;font-weight:800}
+  .fm-hint{border-top:1px solid var(--line);padding:10px 0 2px}
+  .fm-hint:first-of-type{border-top:none}
+  .fm-hint-t{font-weight:700;font-size:14px}
+  .fm-hint-s{font-size:13px;color:var(--muted);margin:2px 0 8px}
+  .fm-hint .row{display:flex;gap:8px;flex-wrap:wrap}
+  .fm-hint .btn{min-height:44px}
+  .fm-back{margin:0 0 10px;min-height:44px}
+  .fm-st{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14.5px}
+  .fm-st:first-of-type{border-top:none}
+  .fm-sm{min-height:40px;padding:6px 12px;font-size:13px}
+  .fm-bill{background:var(--accent-soft);color:var(--accent-ink)}
+  .fm-flag{margin:0 0 8px;color:var(--warn)}
+  .fm-hist{display:flex;flex-direction:column;gap:10px}
+  .fm-ev{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:13.5px}
+  .fm-ev b{display:block}
+  .fm-evd,.fm-evr{display:block;color:var(--muted);font-size:12.5px}
+  .fm-lines{margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.5}
+  .fm-lines li{margin:0 0 4px}
+  .fm-keep{border:none;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}
+  .fm-keep label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14.5px;font-weight:600}
+  .fm-pick{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:46vh;overflow:auto}
+  .fm-opt{all:unset;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:10px}
+  .fm-opt span{font-size:13px;color:var(--muted)}
+  .fm-opt:hover{background:var(--bg)}
+  .fm-opt:focus-visible,.fm-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #fm-dlg .pick{display:flex;flex-direction:column;gap:6px}
+  #fm-dlg .pick label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14.5px}
+  @media(max-width:520px){.cs-top .btn{flex:1 1 140px}}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=366">
+<link rel="stylesheet" href="assets/css/dark.css?v=367">
 </head>
 <body>
 <div id="view" data-page="centre-students">
   <div class="cs-wrap" id="cs">
     <div class="cs-top">
       <input class="cs-search" id="cs-q" type="search" placeholder="Search name, level, parent or phone" aria-label="Search students" aria-describedby="cs-hint" autocomplete="off" maxlength="100">
+      <button class="btn" id="cs-families" type="button">Families <span class="fm-badge" id="cs-fam-n" hidden aria-label="possible matches"></span></button>
       <button class="btn btn-primary" id="cs-add" type="button" data-fab="Add student">+ Add student</button>
     </div>
     <p class="cs-hint" id="cs-hint">Searches student name, level, family name, and parent name, phone and email.</p>
@@ -207,19 +241,21 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=366"></script>
-<script src="assets/js/supabase.js?v=366"></script>
-<script src="assets/js/menus.js?v=366"></script>
-<script src="assets/js/org-current.js?v=366"></script>
-<script src="assets/js/org-scope.js?v=366"></script>
-<script src="assets/js/app.js?v=366"></script>
-<script src="assets/js/tutor-core.js?v=366"></script>
-<script src="assets/js/centre-students-core.js?v=366"></script>
-<script src="assets/js/centre-attendance-core.js?v=366"></script>
-<script src="assets/js/centre-slots-core.js?v=366"></script>
-<script src="assets/js/centre-credits-core.js?v=366"></script>
-<script src="assets/js/centre-past-lessons-core.js?v=366"></script>
-<script src="assets/js/centre-past-lessons.js?v=366"></script>
-<script src="assets/js/centre-students.js?v=366"></script>
+<script src="assets/js/config.js?v=367"></script>
+<script src="assets/js/supabase.js?v=367"></script>
+<script src="assets/js/menus.js?v=367"></script>
+<script src="assets/js/org-current.js?v=367"></script>
+<script src="assets/js/org-scope.js?v=367"></script>
+<script src="assets/js/app.js?v=367"></script>
+<script src="assets/js/tutor-core.js?v=367"></script>
+<script src="assets/js/centre-students-core.js?v=367"></script>
+<script src="assets/js/centre-attendance-core.js?v=367"></script>
+<script src="assets/js/centre-slots-core.js?v=367"></script>
+<script src="assets/js/centre-credits-core.js?v=367"></script>
+<script src="assets/js/centre-past-lessons-core.js?v=367"></script>
+<script src="assets/js/centre-past-lessons.js?v=367"></script>
+<script src="assets/js/families-core.js?v=367"></script>
+<script src="assets/js/families.js?v=367"></script>
+<script src="assets/js/centre-students.js?v=367"></script>
 </body>
 </html>
