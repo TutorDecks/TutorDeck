@@ -631,3 +631,27 @@ test("settings page groups: every field lands in exactly one group and the group
   assert.equal(S.pendingValue(f, base, base, "2026-12-01", "2026-11-29"), null);
   assert.equal(S.groupChanged("now", base, base), false); assert.equal(S.groupChanged("cycle", base, d), true);
 });
+
+test("one Save per tab: the plan is the now part + the next-month part, never mixing values (owner 2026-11-29)", () => {
+  const base = S.defaults("centre"); base.profile.trading_name = "X";
+  const d = JSON.parse(JSON.stringify(base)); d.profile.address = "1 Road"; d.billing.model = "prepaid_packages";
+  // both parts changed: today's version has the "now" edit only, the 1st's version has both
+  const both = S.tabPlan(base, null, base, d, "2026-11-29");
+  assert.equal(both.length, 2);
+  assert.equal(both[0].effective, "2026-11-29"); assert.equal(both[0].settings.profile.address, "1 Road"); assert.equal(both[0].settings.billing.model, base.billing.model, "no next-month value in today's version");
+  assert.equal(both[1].effective, "2026-12-01"); assert.equal(both[1].settings.billing.model, "prepaid_packages"); assert.equal(both[1].settings.profile.address, "1 Road", "from the 1st both hold");
+  // only one part changed: only that version is written
+  const dn = JSON.parse(JSON.stringify(base)); dn.profile.address = "2 Road";
+  const onlyNow = S.tabPlan(base, null, base, dn, "2026-11-29"); assert.equal(onlyNow.length, 1); assert.equal(onlyNow[0].effective, "2026-11-29");
+  const dc = JSON.parse(JSON.stringify(base)); dc.billing.model = "prepaid_packages";
+  const onlyCyc = S.tabPlan(base, null, base, dc, "2026-11-29"); assert.equal(onlyCyc.length, 1); assert.equal(onlyCyc[0].effective, "2026-12-01"); assert.equal(onlyCyc[0].settings.profile.address, base.profile.address);
+  assert.equal(S.tabPlan(base, null, base, base, "2026-11-29").length, 0, "nothing changed = nothing written");
+  // a change already waiting for the 1st: a "now" save updates the waiting version too, and a next-month edit on top does not leave two versions on the same day
+  const pend = JSON.parse(JSON.stringify(base)); pend.billing.model = "prepaid_packages";
+  const dd = JSON.parse(JSON.stringify(pend)); dd.profile.address = "3 Road"; dd.billing.deposit.mode = "fixed";
+  const w = S.tabPlan(pend, "2026-12-01", base, dd, "2026-11-29");
+  assert.equal(w.length, 2); assert.equal(w[0].effective, "2026-11-29"); assert.equal(w[0].settings.billing.model, base.billing.model); assert.equal(w[0].settings.billing.deposit.mode, base.billing.deposit.mode);
+  assert.equal(w[1].effective, "2026-12-01"); assert.equal(w[1].settings.billing.model, "prepaid_packages"); assert.equal(w[1].settings.billing.deposit.mode, "fixed"); assert.equal(w[1].settings.profile.address, "3 Road");
+  // the safety net is still there for mixed saves from old pages (setup / Launch)
+  assert.equal(S.savePlan(base, base, d, "2026-11-29", false).length, 2);
+});

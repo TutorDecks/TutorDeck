@@ -252,10 +252,9 @@
     [["now", "Applies as soon as you save", "These changes take effect today."], ["cycle", "Starts on " + S.shortDay(nxt), "Billing, invoicing, payments and pay rules start on the 1st of next month, so this month's invoices are not mixed."]].forEach(function (g) {
       var has = sp[g[0]].some(function (f) { return f.path; });
       if (!has) return;
-      out += '<div class="og-grp" data-group="' + g[0] + '"><h3 class="og-grp-h">' + esc(g[1]) + '</h3><p class="og-sub">' + esc(g[2]) + "</p>" + sp[g[0]].map(fieldHtml).join("") +
-        '<div class="og-nav"><div class="msg" id="og-msg-' + g[0] + '"></div><button class="btn btn-primary" id="og-save-' + g[0] + '">Save ' + (g[0] === "now" ? "now" : "for " + S.shortDay(nxt)) + "</button></div></div>";
+      out += '<div class="og-grp" data-group="' + g[0] + '"><h3 class="og-grp-h">' + esc(g[1]) + '</h3><p class="og-sub">' + esc(g[2]) + "</p>" + sp[g[0]].map(fieldHtml).join("") + "</div>";
     });
-    return out;
+    return out + '<div class="og-nav"><div class="msg" id="og-msg"></div><button class="btn btn-primary" id="og-save">Save changes</button></div>';
   }
   function pendingNote(f) {
     if (setup() || !f.path || !S.isVisible(f, st.draft)) return "";
@@ -339,7 +338,7 @@
   }
   function showErrors() {
     var e = S.validate(st.draft);
-    ["og-msg", "og-msg-now", "og-msg-cycle"].forEach(function (i) {
+    ["og-msg"].forEach(function (i) {
       var m = $(i); if (!m) return;
       m.textContent = e.length ? e[0] + (e.length > 1 ? " (+" + (e.length - 1) + " more)" : "") : ""; m.className = "msg" + (e.length ? " err" : "");
     });
@@ -366,13 +365,15 @@
     }
     return true;
   }
-  // One group's Save: never writes the other group's unsaved edits (S.groupPlan). The two-version write in saveSettings stays as the safety net for setup and Launch.
-  async function saveGroup(g, step) {
-    var msg = $("og-msg-" + g), btn = $("og-save-" + g), say = function (x, c) { if (msg) { msg.textContent = x; msg.className = "msg " + c; } };
+  // The tab's ONE Save (owner, 2026-11-29): what applies now takes effect today, what starts next month is saved to start on the 1st (S.tabPlan). The two-version write in
+  // saveSettings stays as the safety net for setup and Launch.
+  async function saveTab(step) {
+    var msg = $("og-msg"), btn = $("og-save"), say = function (x, c) { msg = $("og-msg"); if (msg) { msg.textContent = x; msg.className = "msg " + c; } };
     var e = S.validate(st.draft); if (e.length) return say(e.join(" "), "err");
-    if (g === "cycle" && S.get(st.draft, "billing.deposit.refund_approved_by") === "four_eyes" && !S.fourEyes(st.members).ready) return say(S.fourEyes(st.members).reason, "err");
-    if (!S.groupChanged(g, st.saved, st.draft)) return say("Nothing to save here.", "ok");
-    var plan = S.groupPlan(g, st.saved, st.savedFrom, st.inForce, st.draft, todayISO());
+    var nowCh = S.groupChanged("now", st.saved, st.draft), cycCh = S.groupChanged("cycle", st.saved, st.draft);
+    if (cycCh && S.get(st.draft, "billing.deposit.refund_approved_by") === "four_eyes" && !S.fourEyes(st.members).ready) return say(S.fourEyes(st.members).reason, "err");
+    if (!nowCh && !cycCh) return say("Nothing to save.", "ok");
+    var plan = S.tabPlan(st.saved, st.savedFrom, st.inForce, st.draft, todayISO());
     btn.disabled = true;
     for (var i = 0; i < plan.length; i++) {
       var r = await sb().rpc("org_save_settings", { p_org: st.org.id, p_settings: plan[i].settings, p_effective_from: plan[i].effective });
@@ -380,15 +381,15 @@
     }
     if (plan[0].effective <= todayISO()) st.inForce = S.withDefaults(JSON.parse(JSON.stringify(plan[0].settings)), st.org.preset);
     st.saved = S.withDefaults(JSON.parse(JSON.stringify(plan[plan.length - 1].settings)), st.org.preset); st.savedFrom = plan[plan.length - 1].effective;
-    if (g === "now") {
+    if (nowCh) {
       var p = st.draft.profile;     // keep the organisation's own columns in step with the profile
       var u = await sb().from("organisations").update({ trading_name: p.trading_name, legal_name: p.legal_name || null, uen: p.uen || null,
         address: p.address || null, brand_color: p.brand_color || null, reply_to_email: p.reply_to_email || null }).eq("id", st.org.id).select("*").single();
       if (!u.error) st.org = u.data;
     }
-    var okText = g === "now" ? "Saved ✓ — applies now" + (plan.length > 1 ? ", and to the change waiting for " + S.shortDay(plan[1].effective) : "")
-      : "Saved ✓ — starts on " + S.shortDay(plan[0].effective) + ". " + S.APPLIES_NOTE;
-    renderStep(step); msg = $("og-msg-" + g); say(okText, "ok");
+    var nxt = S.shortDay(S.nextCycle(todayISO()));
+    var okText = cycCh ? "Saved. " + (nowCh ? "Some changes apply now; the rest start on " : "These changes start on ") + nxt + ". " + S.APPLIES_NOTE : "Saved. Applies now" + (plan.length > 1 ? ", and to the change waiting for " + S.shortDay(plan[1].effective) : "") + ".";
+    renderStep(step); say(okText, "ok");
   }
   function bindNav(step) {
     var idx = S.STEPS.indexOf(step);
@@ -403,7 +404,7 @@
       if ($("og-next")) $("og-next").disabled = false;
       if (ok) go(S.STEPS[idx + 1].id);
     };
-    ["now", "cycle"].forEach(function (g) { if ($("og-save-" + g)) $("og-save-" + g).onclick = function () { saveGroup(g, step); }; });
+    if ($("og-save")) $("og-save").onclick = function () { saveTab(step); };
     if ($("og-launch")) $("og-launch").onclick = async function () {
       var e = S.validate(st.draft);
       if (e.length) { $("og-msg").textContent = e.join(" "); $("og-msg").className = "msg err"; return; }

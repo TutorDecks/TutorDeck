@@ -557,6 +557,21 @@
     if (latestFrom && latestFrom > todayISO) plan.push({ settings: applyGroup(latest, draft, "now"), effective: latestFrom });
     return plan;
   }
+  // ONE Save per tab (owner, 2026-11-29): the "now" part first (today's version, plus the waiting version when there is one), then the "next month" part on the 1st,
+  // built on top of the newest of those so both survive. A part with no change writes nothing. Values are never mixed: the today version carries no next-month edit.
+  function tabPlan(latest, latestFrom, inForce, draft, todayISO) {
+    var plan = [], base = latest, baseFrom = latestFrom;
+    if (groupChanged("now", latest, draft)) {
+      plan = groupPlan("now", latest, latestFrom, inForce, draft, todayISO);
+      base = plan[plan.length - 1].settings; baseFrom = plan[plan.length - 1].effective;
+    }
+    if (groupChanged("cycle", latest, draft)) {
+      var nxt = nextCycle(todayISO), later = { settings: applyGroup(base, draft, "cycle"), effective: nxt };
+      if (plan.length && baseFrom === nxt) plan.pop();      // the waiting version starts the same day: the next-month version already carries it
+      plan.push(later);
+    }
+    return plan;
+  }
   function groupChanged(group, saved, draft) {
     return JSON.stringify(applyGroup(saved, draft, group)) !== JSON.stringify(saved);
   }
@@ -596,5 +611,5 @@
   }
 
   return { SCHEMA_VERSION: SCHEMA_VERSION, STAFF_PERMISSIONS: STAFF_PERMISSIONS, STEPS: STEPS, defaults: defaults, withDefaults: withDefaults,
-    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, fieldGroup: fieldGroup, splitFields: splitFields, groupPlan: groupPlan, groupChanged: groupChanged, applyGroup: applyGroup, pendingValue: pendingValue, shortDay: shortDay, nextCycle: nextCycle, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
+    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, fieldGroup: fieldGroup, splitFields: splitFields, groupPlan: groupPlan, tabPlan: tabPlan, groupChanged: groupChanged, applyGroup: applyGroup, pendingValue: pendingValue, shortDay: shortDay, nextCycle: nextCycle, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
 });
