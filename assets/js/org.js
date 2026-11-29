@@ -33,9 +33,9 @@
     st.role = m.data && m.data.role; st.perms = (m.data && m.data.permissions) || [];
     // The form shows the newest saved VERSION (pending next-cycle changes included). Not "latest effective date": a version starting next month
     // would hide a newer one saved today, and the old values were then saved back on top of it.
-    var s = await sb().from("org_settings").select("settings").eq("org_id", id).order("version", { ascending: false }).limit(1);
+    var s = await sb().from("org_settings").select("settings,effective_from").eq("org_id", id).order("version", { ascending: false }).limit(1);
     if (s.error || !s.data || !s.data.length) s = { data: (await sb().rpc("org_settings_on", { p_org: id, p_day: "9999-12-31" })).data };
-    else s = { data: s.data[0].settings };
+    else { st.savedFrom = s.data[0].effective_from; s = { data: s.data[0].settings }; }
     var inf = await sb().rpc("org_settings_on", { p_org: id, p_day: todayISO() });
     st.inForce = inf.data ? S.withDefaults(inf.data, st.org.preset) : null;
     st.saved = S.withDefaults(s.data || {}, st.org.preset);
@@ -229,7 +229,7 @@
     if (step.custom === "users") inner += usersHtml();
     if (step.custom === "import") inner += importHtml();
     if (step.custom === "review") inner += reviewHtml();
-    inner += step.fields.map(fieldHtml).join("");
+    inner += (!setup() && isOwner() && step.fields.length) ? groupsHtml(step) : step.fields.map(fieldHtml).join("");
     $("og-body").innerHTML = '<section class="card og-card"><h2>' + step.n + ". " + esc(step.title) + "</h2>" + subFor(step) + inner + "</section>" + navHtml(step);
     bindFields(step);
     if (step.custom === "calendar") bindCalendar();
@@ -246,7 +246,24 @@
       review: "Check everything, see a test invoice and pay statement, then launch." }[step.id];
     return t ? '<p class="og-sub">' + t + "</p>" : "";
   }
-  function fieldHtml(f) {
+  // After launch the owner sees two groups, each saved on its own (owner, 2026-11-29): what applies as soon as it is saved, and what starts on the 1st of next month.
+  function groupsHtml(step) {
+    var sp = S.splitFields(step.fields), nxt = S.nextCycle(todayISO()), out = "";
+    [["now", "Applies as soon as you save", "These changes take effect today."], ["cycle", "Starts on " + S.shortDay(nxt), "Billing, invoicing, payments and pay rules start on the 1st of next month, so this month's invoices are not mixed."]].forEach(function (g) {
+      var has = sp[g[0]].some(function (f) { return f.path; });
+      if (!has) return;
+      out += '<div class="og-grp" data-group="' + g[0] + '"><h3 class="og-grp-h">' + esc(g[1]) + '</h3><p class="og-sub">' + esc(g[2]) + "</p>" + sp[g[0]].map(fieldHtml).join("") +
+        '<div class="og-nav"><div class="msg" id="og-msg-' + g[0] + '"></div><button class="btn btn-primary" id="og-save-' + g[0] + '">Save ' + (g[0] === "now" ? "now" : "for " + S.shortDay(nxt)) + "</button></div></div>";
+    });
+    return out;
+  }
+  function pendingNote(f) {
+    if (setup() || !f.path || !S.isVisible(f, st.draft)) return "";
+    var pv = S.pendingValue(f, st.inForce, st.saved, st.savedFrom, todayISO());
+    return pv ? '<span class="og-help og-pending">Will change to ' + esc(S.display(f, pv.value)) + " on " + esc(S.shortDay(pv.from)) + "</span>" : "";
+  }
+  function fieldHtml(f) { return fieldHtml0(f) + pendingNote(f); }
+  function fieldHtml0(f) {
     var s = st.draft, v = f.path ? S.get(s, f.path) : undefined, id = f.path ? "f-" + f.path.replace(/\./g, "-") : "", lock = !isOwner() || f.soon;
     if (!S.isVisible(f, s)) return "";
     var soon = f.soon ? '<span class="og-soon">Coming soon</span>' : "";
@@ -318,13 +335,14 @@
       return '<div class="og-nav"><div class="msg" id="og-msg"></div>' + (idx > 0 ? '<button class="btn" id="og-back">Back</button>' : "") +
         (step.id === "review" ? '<button class="btn btn-primary" id="og-launch">Launch</button>' : '<button class="btn btn-primary" id="og-next">Save and continue</button>') + "</div>";
     }
-    if (!step.fields.length && step.custom) return "";
-    return '<div class="og-nav"><div class="msg" id="og-msg"></div><button class="btn btn-primary" id="og-save">Save changes</button></div>';
+    return "";      // after launch every group of fields has its own Save button (groupsHtml)
   }
   function showErrors() {
-    var m = $("og-msg"); if (!m) return;
     var e = S.validate(st.draft);
-    m.textContent = e.length ? e[0] + (e.length > 1 ? " (+" + (e.length - 1) + " more)" : "") : ""; m.className = "msg" + (e.length ? " err" : "");
+    ["og-msg", "og-msg-now", "og-msg-cycle"].forEach(function (i) {
+      var m = $(i); if (!m) return;
+      m.textContent = e.length ? e[0] + (e.length > 1 ? " (+" + (e.length - 1) + " more)" : "") : ""; m.className = "msg" + (e.length ? " err" : "");
+    });
   }
   async function saveSettings(effective) {
     var e = S.validate(st.draft);
@@ -348,6 +366,30 @@
     }
     return true;
   }
+  // One group's Save: never writes the other group's unsaved edits (S.groupPlan). The two-version write in saveSettings stays as the safety net for setup and Launch.
+  async function saveGroup(g, step) {
+    var msg = $("og-msg-" + g), btn = $("og-save-" + g), say = function (x, c) { if (msg) { msg.textContent = x; msg.className = "msg " + c; } };
+    var e = S.validate(st.draft); if (e.length) return say(e.join(" "), "err");
+    if (g === "cycle" && S.get(st.draft, "billing.deposit.refund_approved_by") === "four_eyes" && !S.fourEyes(st.members).ready) return say(S.fourEyes(st.members).reason, "err");
+    if (!S.groupChanged(g, st.saved, st.draft)) return say("Nothing to save here.", "ok");
+    var plan = S.groupPlan(g, st.saved, st.savedFrom, st.inForce, st.draft, todayISO());
+    btn.disabled = true;
+    for (var i = 0; i < plan.length; i++) {
+      var r = await sb().rpc("org_save_settings", { p_org: st.org.id, p_settings: plan[i].settings, p_effective_from: plan[i].effective });
+      if (r.error) { btn.disabled = false; return say(String(r.error.message || "").replace(/^FOUR_EYES_UNAVAILABLE: /, ""), "err"); }
+    }
+    if (plan[0].effective <= todayISO()) st.inForce = S.withDefaults(JSON.parse(JSON.stringify(plan[0].settings)), st.org.preset);
+    st.saved = S.withDefaults(JSON.parse(JSON.stringify(plan[plan.length - 1].settings)), st.org.preset); st.savedFrom = plan[plan.length - 1].effective;
+    if (g === "now") {
+      var p = st.draft.profile;     // keep the organisation's own columns in step with the profile
+      var u = await sb().from("organisations").update({ trading_name: p.trading_name, legal_name: p.legal_name || null, uen: p.uen || null,
+        address: p.address || null, brand_color: p.brand_color || null, reply_to_email: p.reply_to_email || null }).eq("id", st.org.id).select("*").single();
+      if (!u.error) st.org = u.data;
+    }
+    var okText = g === "now" ? "Saved ✓ — applies now" + (plan.length > 1 ? ", and to the change waiting for " + S.shortDay(plan[1].effective) : "")
+      : "Saved ✓ — starts on " + S.shortDay(plan[0].effective) + ". " + S.APPLIES_NOTE;
+    renderStep(step); msg = $("og-msg-" + g); say(okText, "ok");
+  }
   function bindNav(step) {
     var idx = S.STEPS.indexOf(step);
     if ($("og-back")) $("og-back").onclick = function () { go(S.STEPS[idx - 1].id); };
@@ -361,13 +403,7 @@
       if ($("og-next")) $("og-next").disabled = false;
       if (ok) go(S.STEPS[idx + 1].id);
     };
-    if ($("og-save")) $("og-save").onclick = async function () {
-      var pl = S.savePlan(st.saved, st.inForce, st.draft, todayISO(), setup()), eff = pl.length ? pl[pl.length - 1].effective : todayISO();
-      $("og-save").disabled = true;
-      var ok = await saveSettings(eff);
-      $("og-save").disabled = false;
-      if (ok) { $("og-msg").textContent = eff === todayISO() ? "Saved ✓" : pl.length > 1 ? "Saved ✓ — billing changes apply from " + prettyDate(eff) + " (next billing cycle), the rest today" : "Saved ✓ — applies to invoices created from " + prettyDate(eff) + " (next billing cycle). " + S.APPLIES_NOTE; $("og-msg").className = "msg ok"; }
-    };
+    ["now", "cycle"].forEach(function (g) { if ($("og-save-" + g)) $("og-save-" + g).onclick = function () { saveGroup(g, step); }; });
     if ($("og-launch")) $("og-launch").onclick = async function () {
       var e = S.validate(st.draft);
       if (e.length) { $("og-msg").textContent = e.join(" "); $("og-msg").className = "msg err"; return; }

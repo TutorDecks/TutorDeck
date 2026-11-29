@@ -518,6 +518,56 @@
   }
 
 
+  // ---- Two groups on the settings page (owner, 2026-11-29): "applies as soon as you save" and "starts on the 1st of next month", each saved on its own.
+  // The group of a field is decided by the SAME cycle rule as above (its first path segment is a CYCLE_SECTION, except tutor_pay.tutors_see_own_pay).
+  function fieldGroup(path) {
+    if (!path) return null;
+    if (path === "tutor_pay.tutors_see_own_pay") return "now";
+    return CYCLE_SECTIONS.indexOf(path.split(".")[0]) > -1 ? "cycle" : "now";
+  }
+  // Split a step's field list in two. A heading or note (no path) goes with the field that follows it (the last group seen when nothing follows).
+  function splitFields(fields) {
+    var out = { now: [], cycle: [] }, pend = [], last = "now";
+    (fields || []).forEach(function (f) {
+      if (!f.path) { pend.push(f); return; }
+      var g = fieldGroup(f.path); pend.forEach(function (h) { out[g].push(h); }); pend = []; out[g].push(f); last = g;
+    });
+    pend.forEach(function (h) { out[last].push(h); });
+    return out;
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  // `base` with the draft's values for ONE group copied in. now = every section that is not a cycle section, plus tutor_pay.tutors_see_own_pay; cycle = the cycle sections (minus that one field).
+  function applyGroup(base, draft, group) {
+    var o = clone(base || {});
+    Object.keys(draft).forEach(function (k) {
+      var cyc = CYCLE_SECTIONS.indexOf(k) > -1;
+      if (k === "tutor_pay") {
+        if (group === "now") { if (draft.tutor_pay && "tutors_see_own_pay" in draft.tutor_pay) { o.tutor_pay = o.tutor_pay || {}; o.tutor_pay.tutors_see_own_pay = clone(draft.tutor_pay.tutors_see_own_pay); } }
+        else { var keep = o.tutor_pay && o.tutor_pay.tutors_see_own_pay; o.tutor_pay = clone(draft.tutor_pay); if (keep === undefined) delete o.tutor_pay.tutors_see_own_pay; else o.tutor_pay.tutors_see_own_pay = keep; }
+      } else if ((group === "cycle") === cyc) o[k] = clone(draft[k]);
+    });
+    return o;
+  }
+  // Versions to write for one group's Save button (never a mix). latest = the newest saved version, latestFrom = its start date, inForce = what applies today.
+  //  now:   today's rules + the draft's "now" values; and, when a later version is already waiting, that one too (so the pending change does not undo it on the 1st).
+  //  cycle: the newest version + the draft's "next month" values, starting on the 1st of next month.
+  function groupPlan(group, latest, latestFrom, inForce, draft, todayISO) {
+    if (group === "cycle") return [{ settings: applyGroup(latest, draft, "cycle"), effective: nextCycle(todayISO) }];
+    var plan = [{ settings: applyGroup(inForce || latest, draft, "now"), effective: todayISO }];
+    if (latestFrom && latestFrom > todayISO) plan.push({ settings: applyGroup(latest, draft, "now"), effective: latestFrom });
+    return plan;
+  }
+  function groupChanged(group, saved, draft) {
+    return JSON.stringify(applyGroup(saved, draft, group)) !== JSON.stringify(saved);
+  }
+  // "Will change to X on 1 Dec" next to a field: the newest version starts later than today and holds a different value than the one in force.
+  function pendingValue(f, inForce, latest, latestFrom, todayISO) {
+    if (!f.path || !latestFrom || latestFrom <= todayISO || !inForce) return null;
+    var a = get(inForce, f.path), b = get(latest, f.path);
+    return JSON.stringify(a) === JSON.stringify(b) ? null : { value: b, from: latestFrom };
+  }
+  function shortDay(iso) { var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; return (+iso.slice(8)) + " " + m[+iso.slice(5, 7) - 1]; }
+
   // Four-eyes refund approval needs a SECOND person. Same rule as org_four_eyes_status() in db/migration_centre_credit_undo.sql (the database enforces it; this
   // only explains it before a save): an active owner, plus active staff who issue invoices (deposit refunds) and active staff who record payments (credit refunds).
   // `members` = rows of memberships ({ role, status, permissions, user_id }). A pending invite (no user yet) or a switched-off account doesn't count.
@@ -546,5 +596,5 @@
   }
 
   return { SCHEMA_VERSION: SCHEMA_VERSION, STAFF_PERMISSIONS: STAFF_PERMISSIONS, STEPS: STEPS, defaults: defaults, withDefaults: withDefaults,
-    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
+    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, fieldGroup: fieldGroup, splitFields: splitFields, groupPlan: groupPlan, groupChanged: groupChanged, applyGroup: applyGroup, pendingValue: pendingValue, shortDay: shortDay, nextCycle: nextCycle, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
 });

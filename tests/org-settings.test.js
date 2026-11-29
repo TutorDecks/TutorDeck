@@ -591,3 +591,43 @@ test("B9-SET: the invoice run reads the settings in force TODAY (the day the dra
   for (const p of ["billing.model", "invoicing.grouping", "invoicing.review_before_sending", "invoicing.due_days", "billing.trials.charged", "billing.sibling_discount.type", "billing.one_off_fees.registration_cents", "billing.one_off_fees.materials_cents"])
     assert.ok(S.get(S.defaults("centre"), p) !== undefined, p + " is a real centre setting");
 });
+
+test("settings page groups: every field lands in exactly one group and the group follows the cycle rule (owner 2026-11-29)", () => {
+  const seen = new Map();
+  S.STEPS.forEach((st) => {
+    const sp = S.splitFields(st.fields || []);
+    const all = (st.fields || []);
+    assert.equal(sp.now.length + sp.cycle.length, all.length, st.id + ": nothing lost, nothing doubled");
+    all.forEach((f) => { assert.equal([sp.now, sp.cycle].filter((g) => g.includes(f)).length, 1, st.id + ": " + (f.path || f.label) + " is in exactly one group"); });
+    sp.now.concat(sp.cycle).filter((f) => f.path).forEach((f) => {
+      const cyc = S.CYCLE_SECTIONS.includes(f.path.split(".")[0]) && f.path !== "tutor_pay.tutors_see_own_pay";
+      assert.equal(sp.cycle.includes(f), cyc, f.path + " is in the " + (cyc ? "next month" : "now") + " group");
+      assert.equal(S.fieldGroup(f.path), cyc ? "cycle" : "now"); seen.set(f.path, cyc ? "cycle" : "now");
+    });
+  });
+  assert.ok(seen.size > 100);
+  assert.equal(seen.get("billing.deposit.mode") || seen.get("billing.model"), "cycle"); assert.equal(seen.get("profile.address"), "now"); assert.equal(seen.get("tutor_pay.tutors_see_own_pay"), "now");
+  // a group Save never carries the other group's edits
+  const base = S.defaults("centre"); base.profile.trading_name = "X";
+  const d = JSON.parse(JSON.stringify(base)); d.profile.address = "1 Road"; d.billing.model = "prepaid_packages"; d.tutor_pay.tutors_see_own_pay = "off"; d.tutor_pay.mode = "report";
+  const now = S.groupPlan("now", base, null, base, d, "2026-11-29");
+  assert.equal(now.length, 1); assert.equal(now[0].effective, "2026-11-29");
+  assert.equal(now[0].settings.profile.address, "1 Road"); assert.equal(now[0].settings.tutor_pay.tutors_see_own_pay, "off");
+  assert.equal(now[0].settings.billing.model, base.billing.model, "next-month edits are not in today's version"); assert.equal(now[0].settings.tutor_pay.mode, base.tutor_pay.mode);
+  const cyc = S.groupPlan("cycle", base, null, base, d, "2026-11-29");
+  assert.equal(cyc.length, 1); assert.equal(cyc[0].effective, "2026-12-01");
+  assert.equal(cyc[0].settings.billing.model, "prepaid_packages"); assert.equal(cyc[0].settings.tutor_pay.mode, "report");
+  assert.equal(cyc[0].settings.profile.address, base.profile.address, "today's edits are not in the next-month version"); assert.equal(cyc[0].settings.tutor_pay.tutors_see_own_pay, base.tutor_pay.tutors_see_own_pay);
+  // a "now" save while a later version waits updates both, so the pending change does not undo it on the 1st
+  const pend = JSON.parse(JSON.stringify(base)); pend.billing.model = "prepaid_packages";
+  const both = S.groupPlan("now", pend, "2026-12-01", base, d, "2026-11-29");
+  assert.equal(both.length, 2); assert.equal(both[0].effective, "2026-11-29"); assert.equal(both[1].effective, "2026-12-01");
+  assert.equal(both[0].settings.billing.model, base.billing.model); assert.equal(both[1].settings.billing.model, "prepaid_packages");
+  assert.equal(both[1].settings.profile.address, "1 Road");
+  // pending note
+  const f = { path: "billing.model", options: [["postpaid_lessons", "Postpaid"], ["prepaid_packages", "Prepaid"]] };
+  const pv = S.pendingValue(f, base, pend, "2026-12-01", "2026-11-29");
+  assert.deepEqual(pv, { value: "prepaid_packages", from: "2026-12-01" }); assert.equal(S.shortDay("2026-12-01"), "1 Dec");
+  assert.equal(S.pendingValue(f, base, base, "2026-12-01", "2026-11-29"), null);
+  assert.equal(S.groupChanged("now", base, base), false); assert.equal(S.groupChanged("cycle", base, d), true);
+});
