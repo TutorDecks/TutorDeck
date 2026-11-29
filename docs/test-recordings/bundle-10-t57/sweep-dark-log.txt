@@ -1,0 +1,36 @@
+1280-dark money-run {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-inv {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-dep {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-ref {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-late {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-stmt {"btn":5,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark money-mail {"btn":7,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark timetable {"btn":11,"vis":4,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark timetable-slots {"btn":11,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark students {"btn":8,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark student-sheet {"btn":14,"vis":9,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-review {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-Organisation profile {"btn":1,"vis":1,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-Users and permissions {"btn":3,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-Invoicing {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-Tutors and lessons {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark settings-Import data {"btn":10,"vis":10,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+1280-dark body bg rgb(15, 23, 38)
+390-dark money-run {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-inv {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-dep {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-ref {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-late {"btn":2,"vis":0,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-stmt {"btn":5,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark money-mail {"btn":7,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark timetable {"btn":11,"vis":4,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark timetable-slots {"btn":11,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark students {"btn":8,"vis":2,"hiddenAttr":[],"cssNone":["cs-add"],"overflowX":false}
+390-dark student-sheet {"btn":14,"vis":8,"hiddenAttr":[],"cssNone":["cs-add"],"overflowX":false}
+390-dark settings-review {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark settings-Organisation profile {"btn":1,"vis":1,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark settings-Users and permissions {"btn":3,"vis":3,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark settings-Invoicing {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark settings-Tutors and lessons {"btn":2,"vis":2,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark settings-Import data {"btn":10,"vis":10,"hiddenAttr":[],"cssNone":[],"overflowX":false}
+390-dark body bg rgb(15, 23, 38)
