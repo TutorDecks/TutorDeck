@@ -668,3 +668,50 @@ test("B9-FIX D1: who may start a deposit refund is a centre setting; the form an
   assert.equal(S.get(S.defaults(), "billing.deposit.refund_started_by"), "issue_invoices");
   assert.ok(B9FIX.includes("refund_approved_by"), "the cumulative validator still carries the approval rule");
 });
+
+// ---- T6.5: a tutor changes or stops their own weekly slot from a day, with notice; tutors tap to contact parents (db/migration_tutor_edit_slots.sql, tests/sql/tutor_edit_slots_test.sql)
+const TEDIT = fs.readFileSync(require.resolve("../db/migration_tutor_edit_slots.sql"), "utf8");
+test("T6.5: the two selects have the same values in the form and in the database, and each value is accepted by the form", () => {
+  const sqlVals = (re) => TEDIT.match(re)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1)).sort();
+  assert.deepEqual(field("tutor_edit.inside_notice").options.map((x) => x[0]).sort(), sqlVals(/\{tutor_edit,inside_notice\}' not in \(([^)]*)\)/));
+  assert.deepEqual(field("tutors.may_contact_parents").options.map((x) => x[0]).sort(), sqlVals(/\{tutors,may_contact_parents\}' not in \(([^)]*)\)/));
+  assert.deepEqual(field("tutor_edit.inside_notice").options.map((x) => x[0]).sort(), ["refuse", "request"]);
+  assert.deepEqual(field("tutors.may_contact_parents").options.map((x) => x[0]).sort(), ["off", "tap_to_contact"]);
+  for (const [path, vals] of [["tutor_edit.inside_notice", ["request", "refuse"]], ["tutors.may_contact_parents", ["off", "tap_to_contact"]]]) {
+    for (const v of vals) { const s = S.defaults("centre"); s.profile.trading_name = "T"; S.set(s, path, v); assert.deepEqual(S.validate(s), [], path + " = " + v); }
+    const bad = S.defaults("centre"); bad.profile.trading_name = "T"; S.set(bad, path, "nope"); assert.ok(S.validate(bad).length, path + " = nope is refused");
+  }
+});
+test("T6.5: defaults are 7 days, 14 days, request, off, and the database assumes the same when a key is missing", () => {
+  const d = S.defaults("centre");
+  assert.equal(S.get(d, "tutor_edit.change_notice_days"), 7);
+  assert.equal(S.get(d, "tutor_edit.stop_notice_days"), 14);
+  assert.equal(S.get(d, "tutor_edit.inside_notice"), "request");
+  assert.equal(S.get(d, "tutors.may_contact_parents"), "off");
+  assert.equal(S.get(d, "lessons.tutors_see_parent_contact"), false, "the older switch keeps its default");
+  assert.match(TEDIT, /change_notice_days\}', ''\)::int, 7\)/);
+  assert.match(TEDIT, /stop_notice_days\}', ''\)::int, 14\)/);
+  assert.match(TEDIT, /inside_notice\}', 'request'\)/);
+  assert.match(TEDIT, /may_contact_parents\}', 'off'\)/);
+});
+test("T6.5: the notice limits are 0-180 whole days and a stop needs at least the change notice, in the form and in the database", () => {
+  const mk = (ch, st) => { const s = S.defaults("centre"); s.profile.trading_name = "T"; s.tutor_edit.change_notice_days = ch; s.tutor_edit.stop_notice_days = st; return S.validate(s); };
+  assert.deepEqual(mk(0, 0), []); assert.deepEqual(mk(180, 180), []); assert.deepEqual(mk(7, 14), []); assert.deepEqual(mk(10, 10), []);
+  assert.ok(mk(181, 181).length, "181 is too many"); assert.ok(mk(-1, 5).length, "negative"); assert.ok(mk(7.5, 14).length, "fraction");
+  assert.ok(mk(10, 9).some((m) => /at least as many days/.test(m)), "stop below change is refused in plain words");
+  assert.match(TEDIT, /between 0 and 180/);
+  assert.match(TEDIT, /Stopping a weekly slot needs at least as many days of notice as changing it/);
+});
+test("T6.5: the new fields have labels and help, are built (not soon), and show only when tutors may change their weekly slots", () => {
+  for (const p of ["tutor_edit.change_notice_days", "tutor_edit.stop_notice_days", "tutor_edit.inside_notice", "tutors.may_contact_parents"]) {
+    const f = field(p); assert.ok(f, p); assert.ok(f.label && f.help, p + " has a label and help"); assert.ok(!f.soon && !(f.soonOptions || []).length, p + " is built");
+  }
+  const off = S.defaults("centre"), on = S.defaults("centre"); on.lessons.timetable_editing = "tutors_direct"; on.lessons.tutors_edit.weekly_slots = true;
+  const direct = S.defaults("centre"); direct.lessons.timetable_editing = "tutors_direct";
+  for (const p of ["tutor_edit.change_notice_days", "tutor_edit.stop_notice_days", "tutor_edit.inside_notice"]) {
+    assert.ok(!field(p).show(off), p + " is hidden when only admins edit"); assert.ok(!field(p).show(direct), p + " is hidden while the weekly-slots switch is off"); assert.ok(field(p).show(on), p + " shows when tutors may change their weekly slots");
+  }
+  const tutorsOwn = S.STEPS.flatMap((s) => s.fields).find((f) => f.path === "lessons.timetable_editing");
+  assert.ok(!(tutorsOwn.soonOptions || []).length && tutorsOwn.options.some((x) => x[0] === "tutors_direct"), "tutors editing their own lessons is a built option, not 'soon'");
+  assert.match(field("tutors.may_contact_parents").help, /assigned to that tutor/);
+});

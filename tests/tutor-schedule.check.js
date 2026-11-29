@@ -36,6 +36,7 @@ function override(cfg) {
         var hol = (cfg.holidays || []).map(function (h) { return { org_id: "o2", name: h[2], starts_on: iso(h[0]), ends_on: iso(h[1]) }; }).filter(function (h) { return h.starts_on <= a.p_to && h.ends_on >= a.p_from; });
         return Promise.resolve({ data: { today: iso(0), from: a.p_from, to: a.p_to, orgs: [{ org_id: "o2", name: "Test Tuition", today: iso(0), timetable_editing: cfg.editing || "admin_only", can_edit: !!(cfg.canPostpone || cfg.canCancel), can_postpone: !!cfg.canPostpone, can_cancel: !!cfg.canCancel,
           can_one_off: !!cfg.canOneOff, proposes: !!cfg.proposes, can_link: !!cfg.canLink, requests_pending: (cfg.requests || []).filter(function (q) { return q.status === "pending"; }).length, can_slots: !!cfg.canSlots, can_generate: !!cfg.canGenerate,
+          change_notice_days: cfg.changeNotice == null ? 7 : cfg.changeNotice, stop_notice_days: cfg.stopNotice == null ? 14 : cfg.stopNotice, inside_notice: cfg.inside || "request", may_contact_parents: cfg.tap ? "tap_to_contact" : "off",
           min_notice_hours: 24, max_changes_per_month: cfg.changesLeft == null ? 0 : 5, changes_left: cfg.changesLeft == null ? null : cfg.changesLeft }], lessons: inr, holidays: hol }, error: null });
       }
       if (n === "tutor_postpone_lesson" || n === "tutor_revert_lesson" || n === "tutor_cancel_lesson") {
@@ -44,15 +45,17 @@ function override(cfg) {
         return new Promise(function (res) { setTimeout(function () { res({ data: { lesson_id: a.p_lesson, lessons: 1, what: n === "tutor_cancel_lesson" ? "cancelled" : n === "tutor_revert_lesson" ? "reverted" : "moved",
           lesson_date: a.p_date || iso(2), start_time: (a.p_start || "15:00") + ":00", end_time: "16:00:00", cancelled: n === "tutor_cancel_lesson" }, error: null }); }, 150); });
       }
-      if (n === "tutor_my_slots") return Promise.resolve({ data: (cfg.slots || []).map(function (s, i) { return { slot_id: "sl" + i, org_id: "o2", org_name: "Test Tuition", weekday: s[0], start_time: s[1], end_time: s[2], subject: s[3], student_id: "x" + i, student_name: s[4], student_level: s[5], session_key: s[6] || null, timetable_editing: cfg.editing || "admin_only", can_change: !!s[7], is_group: !!s[6], awaiting_centre: !!s[8] }; }), error: null });
+      if (n === "tutor_my_slots") return Promise.resolve({ data: (cfg.slots || []).map(function (s, i) { return { slot_id: "sl" + i, org_id: "o2", org_name: "Test Tuition", weekday: s[0], start_time: s[1], end_time: s[2], subject: s[3], student_id: "x" + i, student_name: s[4], student_level: s[5], session_key: s[6] || null, timetable_editing: cfg.editing || "admin_only", can_change: !!s[7], is_group: !!s[6], awaiting_centre: !!s[8], starts_on: s[9] || null, stopped_from: s[10] || null, change_notice_days: cfg.changeNotice == null ? 7 : cfg.changeNotice, stop_notice_days: cfg.stopNotice == null ? 14 : cfg.stopNotice, inside_notice: cfg.inside || "request" }; }), error: null });
       if (n === "tutor_my_students") return Promise.resolve({ data: cfg.students || [], error: null });
-      if (n === "tutor_add_lesson" || n === "tutor_save_slot" || n === "tutor_stop_slot" || n === "tutor_generate_lessons") {
+      if (n === "tutor_add_lesson" || n === "tutor_save_slot" || n === "tutor_stop_slot" || n === "tutor_generate_lessons" || n === "tutor_slot_change" || n === "tutor_slot_stop") {
         if (cfg.ownError) return Promise.resolve({ data: null, error: { message: cfg.ownError } });
-        if (cfg.proposes) return Promise.resolve({ data: { requested: true, request_id: "rqnew", kind: "x", status: "pending" }, error: null });
+        if (cfg.proposes || ((n === "tutor_slot_change" || n === "tutor_slot_stop") && cfg.inside !== "refuse" && a.p_from < iso(n === "tutor_slot_stop" ? 14 : 7))) return Promise.resolve({ data: { requested: true, request_id: "rqnew", kind: "x", status: "pending", in_notice: !cfg.proposes }, error: null });
         return new Promise(function (res) { setTimeout(function () { res({ error: null, data:
           n === "tutor_add_lesson" ? { lesson_id: "new1", lesson_date: a.p_date, start_time: a.p_start + ":00", end_time: a.p_end + ":00", awaiting_centre: !!cfg.awaiting }
           : n === "tutor_save_slot" ? { slot_id: a.p_slot || "slnew", added: !a.p_slot, lessons_left: a.p_slot ? 2 : 0, awaiting_centre: !!cfg.awaiting }
           : n === "tutor_stop_slot" ? { stopped: 1, lessons_left: 2 }
+          : n === "tutor_slot_change" ? { slot_id: "slnew", old_slot_id: a.p_slot, from: a.p_from, lessons_moved: 2, lessons_kept: 1, awaiting_centre: !!cfg.awaiting }
+          : n === "tutor_slot_stop" ? { stopped: 1, stop_from: a.p_from, lessons_cancelled: 2, lessons_kept: 1 }
           : { from: a.p_from, to: a.p_to, created: 7, skipped: 3, holidays: 1, ended: 0, too_soon: 1, not_assigned: 0, awaiting_centre: cfg.awaiting ? 2 : 0, slots: 2 } }); }, 150); });
       }
       if (n === "tutor_my_requests") return cfg.requestsError ? Promise.resolve({ data: null, error: { message: "boom" } }) : Promise.resolve({ data: { today: iso(0), rows: cfg.requests || [] }, error: null });
@@ -276,20 +279,23 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
     ok(/Every[\s\S]*Tuesday/.test(await s.page.textContent("#ts-body")) && (await s.page.$$eval("#ts-body [data-do]", (e) => e.map((x) => x.textContent.trim()))).join("|") === "Change|Stop", tag + ": a slot sheet offers Change and Stop");
     await s.page.click('[data-do="slot-edit"]'); await s.page.waitForTimeout(250);
     const sid = await s.page.$$eval("#ts-body input, #ts-body select, #ts-body textarea", (e) => e.map((x) => x.id));
-    ok(sid.join(",") === "sl-wd,sl-start,sl-end,sl-subj" && (await s.page.inputValue("#sl-wd")) === "1" && (await s.page.inputValue("#sl-start")) === "15:00" && /Aiden/.test(await s.page.textContent("#ts-body")), tag + ": the change form: day, times, subject filled in; the student is shown, not editable (" + sid.join(",") + ")");
+    const in7 = await s.page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 7); const p = (x) => (x < 10 ? "0" : "") + x; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); });
+    const in14 = await s.page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 14); const p = (x) => (x < 10 ? "0" : "") + x; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); });
+    ok(sid.join(",") === "sl-from,sl-wd,sl-start,sl-end,sl-why" && (await s.page.inputValue("#sl-from")) === in7 && (await s.page.inputValue("#sl-wd")) === "1" && (await s.page.inputValue("#sl-start")) === "15:00" && /Aiden/.test(await s.page.textContent("#ts-body")), tag + ": the change form: the day it starts (the earliest the notice allows), day, times, a reason; the student is shown, not editable (" + sid.join(",") + ")");
+    ok(/needs 7 days. notice to change a weekly slot/.test(await s.page.textContent("#sl-note")) && /ask an admin|sent to an admin as a request/.test(await s.page.textContent("#sl-note")) && !(await s.page.$("#sl-subj")), tag + ": the notice is said in words and there is no subject or price to edit");
     if (SC) await s.page.screenshot({ path: path.join(SC, `tutor-schedule-own-slot-${theme}.png`) });
     await axeCheck(s.page, tag + " slot form");
     await s.page.selectOption("#sl-wd", "2"); await s.page.fill("#sl-start", "16:00"); await s.page.fill("#sl-end", "17:00"); await s.page.click("#ts-do"); await s.page.waitForTimeout(600);
-    const sc = await callsOf(s.page, "tutor_save_slot");
-    ok(sc.length === 1 && JSON.stringify(sc[0]) === JSON.stringify({ p_slot: "sl0", p_student: null, p_weekday: 2, p_start: "16:00", p_end: "17:00", p_subject: "Maths" }) && /Weekly slot changed/.test(await s.page.textContent("#td-toast")) && /2 coming lessons stay as they are/.test(await s.page.textContent("#td-toast")),
-       tag + ": a change sends the slot id and no student: " + JSON.stringify(sc[0]));
+    const sc = await callsOf(s.page, "tutor_slot_change");
+    ok(sc.length === 1 && JSON.stringify(sc[0]) === JSON.stringify({ p_slot: "sl0", p_from: in7, p_weekday: 2, p_start: "16:00", p_end: "17:00", p_reason: null }) && /Weekly slot changed from/.test(await s.page.textContent("#td-toast")) && /2 coming lessons were moved/.test(await s.page.textContent("#td-toast")) && /1 lesson stays as it is/.test(await s.page.textContent("#td-toast")),
+       tag + ": a change sends the slot, the start day and the new day and times (no student, no subject, no price): " + JSON.stringify(sc[0]));
     await s.page.click('.sc-tap[data-slot="sl0"]'); await s.page.waitForTimeout(200); await s.page.click('[data-do="slot-stop"]'); await s.page.waitForTimeout(200);
-    ok(/Stop this weekly slot\?/.test(await s.page.textContent("#ts-title")) && /Lessons already made stay/.test(await s.page.textContent("#ts-body")) && /btn-danger/.test(await s.page.getAttribute("#ts-do", "class")), tag + ": stopping asks first, says lessons already made stay, and is the red button");
+    ok(/Stop this weekly slot\?/.test(await s.page.textContent("#ts-title")) && /cancelled, with no charge to the family/.test(await s.page.textContent("#ts-body")) && (await s.page.inputValue("#st-from")) === in14 && /needs 14 days. notice to stop/.test(await s.page.textContent("#ts-body")) && /btn-danger/.test(await s.page.getAttribute("#ts-do", "class")), tag + ": stopping asks first, from a day (the earliest the stop notice allows), says what happens to the coming lessons, and is the red button");
     await s.page.click('[data-do="slot-back"]'); await s.page.waitForTimeout(200);
     ok(/Change this weekly slot/.test(await s.page.textContent("#ts-title")), tag + ": Back returns to the slot");
     await s.page.click('[data-do="slot-stop"]'); await s.page.waitForTimeout(150); await s.page.evaluate(() => { var b = document.getElementById("ts-do"); b.click(); b.click(); }); await s.page.waitForTimeout(600);
-    const st = await callsOf(s.page, "tutor_stop_slot");
-    ok(st.length === 1 && st[0].p_slot === "sl0" && /Weekly slot stopped/.test(await s.page.textContent("#td-toast")), tag + ": stop sends the slot once (a double press too)");
+    const st = await callsOf(s.page, "tutor_slot_stop");
+    ok(st.length === 1 && st[0].p_slot === "sl0" && st[0].p_from === in14 && /Weekly slot stops from/.test(await s.page.textContent("#td-toast")) && /2 coming lessons were cancelled, with no charge to the family/.test(await s.page.textContent("#td-toast")), tag + ": stop sends the slot and the day once (a double press too)");
     await s.page.click("#sc-add-slot"); await s.page.waitForTimeout(300);
     ok((await s.page.$$eval("#ts-body input, #ts-body select, #ts-body textarea", (e) => e.map((x) => x.id))).join(",") === "sl-stu,sl-wd,sl-start,sl-end,sl-subj", tag + ": the add-slot form also asks for the student");
     await s.page.click("#ts-do"); await s.page.waitForTimeout(100);
@@ -441,6 +447,83 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
     ok(/isn.t available right now/.test(await page.textContent("#sc-week")), "if it can't load: a plain message"); await ctx.close(); }
   { const { ctx, page } = await open(b, "phone", "light", { lessons: [], slots: [] }, "tutor-schedule");
     ok(/No lessons this week/.test(await page.textContent("#sc-week")) && /no weekly slots yet/.test(await page.textContent("#sc-slots")), "nothing scheduled: friendly empty states"); await ctx.close(); }
+  // ---------- H. T6.5: change or stop a weekly slot FROM A DAY, with the centre's notice; tap to contact the parent
+  const isoN = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (x) => (x < 10 ? "0" : "") + x; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
+  for (const theme of ["light", "dark"]) {
+    const T = Object.assign({}, OWN, { slots: [[1, "15:00:00", "16:00:00", "Maths", "Aiden", "P5", null, true, false],
+      [3, "17:00:00", "18:00:00", "Science", "Bea", "P6", null, true, false, isoN(20), null],                       // the NEW half of a split slot: starts in 20 days
+      [3, "16:00:00", "17:00:00", "Science", "Bea", "P6", null, true, false, null, isoN(20)]],                      // the OLD half: stops in 20 days
+      lessons: [["c1", 0, { start_time: "09:00:00", end_time: "10:00:00", parent_contact: "9111 0001", parent_contact_tap: true }],
+                ["c2", 0, { start_time: "11:00:00", end_time: "12:00:00", parent_contact: "91110002", parent_contact_tap: false }],
+                ["c3", 0, { start_time: "13:00:00", end_time: "14:00:00", parent_contact: null, parent_contact_tap: false }]] });
+    { const { ctx, page, errs } = await open(b, "phone", theme, T, "tutor-schedule"); const tag = "T6.5/" + theme;
+      // the parent's number: buttons only when the database allowed them
+      await page.click('.tt-row[data-id="c1"]'); await page.waitForTimeout(300);
+      let hrefs1 = await page.$$eval("#ts-body .tt-facts a", (e) => e.map((x) => x.textContent.trim() + "=" + x.getAttribute("href")));
+      ok(hrefs1.includes("WhatsApp=https://wa.me/6591110001") && hrefs1.includes("Call=tel:+6591110001") && hrefs1.includes("9111 0001=tel:+6591110001"), tag + ": tap to contact: the number, WhatsApp and Call (" + hrefs1.join(" | ") + ")");
+      ok(await page.$eval("#ts-body", (e) => e.scrollWidth <= e.clientWidth + 1) && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), tag + ": 390px: nothing runs off the sheet or the page");
+      if (SC) await page.screenshot({ path: path.join(SC, `tutor-edit-contact-${theme}.png`) });
+      await axeCheck(page, tag + " contact sheet");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+      await page.click('.tt-row[data-id="c2"]'); await page.waitForTimeout(300);
+      let hrefs2 = await page.$$eval("#ts-body .tt-facts a", (e) => e.map((x) => x.textContent.trim() + "=" + x.getAttribute("href")));
+      ok(hrefs2.join("|") === "91110002=tel:+6591110002", tag + ": the older switch alone: the number as a call link, no WhatsApp button (" + hrefs2.join("|") + ")");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+      await page.click('.tt-row[data-id="c3"]'); await page.waitForTimeout(300);
+      ok(!/Parent/.test(await page.textContent("#ts-body .tt-facts")), tag + ": no number from the database: no Parent row");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+      // the split slot: both halves are listed with their dates; the old half can't be changed from here
+      const rows = await page.$$eval("#sc-slots .sc-tap", (e) => e.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
+      ok(rows.length === 3 && /From /.test(rows[1] + rows[2]) && /Until /.test(rows[1] + rows[2]), tag + ": a split slot shows 'From <day>' on the new time and 'Until <day>' on the old one (" + rows.join(" | ") + ")");
+      const newHalf = rows.findIndex((x) => /From /.test(x)), oldHalf = rows.findIndex((x) => /Until /.test(x));
+      await page.click('#sc-slots .sc-tap:nth-child(' + (oldHalf + 1) + ')'); await page.waitForTimeout(250);
+      ok(!(await page.$('[data-do="slot-edit"]')) && !(await page.$('[data-do="slot-stop"]')) && /old time/.test(await page.textContent("#ts-body")), tag + ": the old half of a split slot offers no Change or Stop and says to open the new time");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+      // a change inside the notice, requests allowed: the button says Send request and the toast says it was sent
+      await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-edit"]'); await page.waitForTimeout(250);
+      ok(/Save change/.test(await page.textContent("#ts-do")), tag + ": outside the notice at a centre where tutors act directly: 'Save change'");
+      await page.fill("#sl-from", isoN(2)); await page.dispatchEvent("#sl-from", "input");
+      ok(/Send request/.test(await page.textContent("#ts-do")), tag + ": a day inside the notice turns the button into 'Send request'");
+      await page.selectOption("#sl-wd", "3"); await page.fill("#sl-why", "School camp"); await page.click("#ts-do"); await page.waitForTimeout(600);
+      const q1 = await callsOf(page, "tutor_slot_change");
+      ok(q1.length === 1 && q1[0].p_from === isoN(2) && q1[0].p_weekday === 3 && q1[0].p_reason === "School camp" && /Request sent/.test(await page.textContent("#td-toast")) && !/Weekly slot changed/.test(await page.textContent("#td-toast")), tag + ": inside the notice it goes in as a request: " + JSON.stringify(q1[0]));
+      // a stop inside the (longer) stop notice but outside the change notice is still a request
+      await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-stop"]'); await page.waitForTimeout(250);
+      await page.fill("#st-from", isoN(10)); await page.dispatchEvent("#st-from", "input");
+      ok(/Send request to stop it/.test(await page.textContent("#ts-do")), tag + ": 10 days is inside the 14-day stop notice");
+      await page.fill("#st-from", isoN(14)); await page.dispatchEvent("#st-from", "input");
+      ok(/Stop weekly slot/.test(await page.textContent("#ts-do")), tag + ": 14 days is enough");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+      // client-side refusals never reach the database
+      await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-edit"]'); await page.waitForTimeout(250);
+      await page.fill("#sl-from", ""); await page.click("#ts-do"); await page.waitForTimeout(150);
+      ok(/day the change starts/.test(await page.textContent("#ts-msg")), tag + ": no day chosen: a plain message");
+      await page.fill("#sl-from", isoN(8)); await page.selectOption("#sl-wd", "1"); await page.fill("#sl-start", "15:00"); await page.fill("#sl-end", "16:00"); await page.click("#ts-do"); await page.waitForTimeout(150);
+      ok(/already has/.test(await page.textContent("#ts-msg")), tag + ": the same day and time: 'it already has' (no call)");
+      const nCalls = (await callsOf(page, "tutor_slot_change")).length;
+      ok(nCalls === 1, tag + ": and nothing was sent for either (" + nCalls + " call so far)");
+      ok(errs.length === 0, tag + ": no script or console errors" + (errs.length ? " " + errs.join("|") : ""));
+      await ctx.close(); }
+  }
+  { // a centre that refuses inside the notice: the screen says so in words, with the earliest day, and sends nothing
+    const { ctx, page, errs } = await open(b, "phone", "light", Object.assign({}, OWN, { inside: "refuse", changeNotice: 5, stopNotice: 9 }), "tutor-schedule");
+    await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-edit"]'); await page.waitForTimeout(250);
+    ok(/needs 5 days. notice/.test(await page.textContent("#sl-note")) && /can.t be chosen here/.test(await page.textContent("#sl-note")) && (await page.inputValue("#sl-from")) === isoN(5), "refuse: the form shows the centre's own 5 days and starts at the earliest day");
+    await page.fill("#sl-from", isoN(3)); await page.selectOption("#sl-wd", "4"); await page.click("#ts-do"); await page.waitForTimeout(200);
+    ok(/earliest day is/.test(await page.textContent("#ts-msg")) && /ask an admin/.test(await page.textContent("#ts-msg")) && (await callsOf(page, "tutor_slot_change")).length === 0, "refuse: a closer day is refused in plain words and nothing is sent: " + (await page.textContent("#ts-msg")));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-stop"]'); await page.waitForTimeout(250);
+    ok((await page.inputValue("#st-from")) === isoN(9), "refuse: the stop form starts at the centre's 9 days");
+    await page.fill("#st-from", isoN(6)); await page.click("#ts-do"); await page.waitForTimeout(200);
+    ok(/needs 9 days. notice to stop/.test(await page.textContent("#ts-msg")) && (await callsOf(page, "tutor_slot_stop")).length === 0, "refuse: a stop closer than the notice is refused and not sent");
+    ok(errs.length === 0, "refuse: no script or console errors"); await ctx.close(); }
+  { // the database refuses (the notice changed meanwhile): its own plain sentence is shown
+    const { ctx, page } = await open(b, "phone", "light", Object.assign({}, OWN, { ownError: "NOTICE: your centre needs 7 days notice to change a weekly slot. The earliest day is Mon 7 Dec 2026. Ask an admin if it can't wait" }), "tutor-schedule");
+    await page.click('.sc-tap[data-slot="sl0"]'); await page.waitForTimeout(250); await page.click('[data-do="slot-edit"]'); await page.waitForTimeout(250);
+    await page.selectOption("#sl-wd", "4"); await page.click("#ts-do"); await page.waitForTimeout(500);
+    ok(/needs 7 days notice to change a weekly slot/.test(await page.textContent("#ts-msg")) && !/NOTICE:/.test(await page.textContent("#ts-msg")), "a refusal from the database is shown in its own words, without the code");
+    await ctx.close(); }
+
   // ---------- E. who sees the Schedule tab
   const SOLO_ONLY = { role: { memberships: [{ org_id: "o1", user_id: "u1", role: "owner", status: "active", organisations: { id: "o1", kind: "solo", trading_name: "Mei Tuition" } }] } };
   const centreTutor = (n) => Object.assign({ role: { memberships: [{ role: "tutor", status: "active", organisations: { kind: "centre" } }, { role: "owner", status: "active", organisations: { kind: "solo" } }], studentCount: n } }, CFG);

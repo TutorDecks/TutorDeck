@@ -782,7 +782,7 @@ Each change a tutor asked for when the centre asks tutors to propose (move, canc
 |---|---|
 | `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
 | `membership_id` | The tutor who asked (people_tutors_and_staff.csv id). |
-| `kind` | postpone, revert, cancel, add_lesson, save_slot, stop_slot, generate or link. |
+| `kind` | postpone, revert, cancel, add_lesson, save_slot, stop_slot, slot_change, slot_stop, generate or link. |
 | `student_id` | The student. |
 | `lesson_id` | The lesson. |
 | `slot_id` | The weekly slot. |
