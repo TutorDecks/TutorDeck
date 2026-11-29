@@ -279,7 +279,7 @@
   async function undoMatch() {
     if (busy || !cur) return;
     var m = data.matched[cur.i];
-    var why = await TL.prompt({ title: "Undo this match?", message: m.kind === "ignored" ? "The line goes back to the queue." : "The payment is reversed and the line goes back to the queue. Say why (kept in the record).", placeholder: "Reason", confirmText: "Undo" });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: "Undo this match?", message: m.kind === "ignored" ? "The line goes back to the queue." : "The payment is reversed and the line goes back to the queue. Say why (kept in the record).", placeholder: "Reason", confirmText: "Undo" });
     if (why == null) return;
     if (!String(why).trim()) return msgSheet("Please say why.", true);
     busy = true; var r = await rpc("stmt_undo", { p_match: m.id, p_reason: String(why).trim() }); busy = false;

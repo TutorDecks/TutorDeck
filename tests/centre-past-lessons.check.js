@@ -92,6 +92,21 @@ const lum = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 *
     ok(await page.locator("#sl-past").isVisible() === false, tag + "weekly-slots screen: no 'Add past lessons' button");
     await page.goto(BASE + "centre-timetable.html?id=c1&mode=lessons"); await page.waitForSelector("#tt-list"); await page.waitForTimeout(500);
     ok(await page.locator("#tt-past").isVisible() === false, tag + "lessons screen: no 'Add past lessons' button");
+    // B11-POLISH: a note under the toolbar says why the button is gone (owner wording)
+    ok(await page.locator("#tt-past-off").isVisible() && /^Adding past lessons is switched off\. The owner can switch it on in Centre settings, under Lessons\.$/.test((await page.locator("#tt-past-off").textContent()).trim()), tag + "lessons screen: owner sees the note");
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser, Object.assign({ off: true }, { members: [M(SOLO, "owner"), M(C, "staff", ["manage_timetable"])] }), {});
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=lessons"); await page.waitForSelector("#tt-list"); await page.waitForTimeout(500);
+    ok(await page.locator("#tt-past").isVisible() === false, "[limit 0 staff] no button");
+    ok((await page.locator("#tt-past-off").textContent()).trim() === "Adding past lessons is switched off. Ask the centre owner to switch it on.", "[limit 0 staff] staff wording");
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser, OWNER, {});
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=lessons"); await page.waitForSelector("#tt-list"); await page.waitForTimeout(500);
+    ok(await page.locator("#tt-past-off").isVisible() === false, "[limit 31] no note while the button is available");
     await ctx.close();
   }
   for (const mode of ["desktop", "phone", "dark"]) {
