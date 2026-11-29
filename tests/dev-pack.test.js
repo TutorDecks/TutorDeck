@@ -28,6 +28,6 @@ test("docs/orchestrator/dev-apply-pack-b9.sql is up to date, is DEV-only and car
     assert.ok(p > at, m + " is in the pack, verbatim, after the one before it");
     at = p;
   }
-  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\s+(if\s+exists\s+)?(?!pg_temp\.)/i); // only the function-local temp table is ever dropped
+  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\s+(?!(if\s+exists\s+)?pg_temp\.)/i); // only the function-local temp table is ever dropped
   for (const gone of ["dev-apply-pack-b9fix.sql", "dev-apply-pack-ux2.sql"]) assert.ok(!fs.existsSync(path.join(__dirname, "../docs/orchestrator/" + gone)), gone + " was folded into the one pack");
 });

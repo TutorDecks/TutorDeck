@@ -46,8 +46,11 @@ async function login(page, email) {
     page.on("pageerror", (e) => errs.push(e.message));
     await page.route("**/api/billing", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{\"card\":null}" }));
     await login(page, "solo.tutor@example.test");
-    await page.goto(BASE + "settings.html", { waitUntil: "load" }); await page.waitForFunction(() => { const c = document.getElementById("plan-card"); return c && c.style.display !== "none" && /Solo Pro/.test(c.textContent); }, null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(500);
+    await page.goto(BASE + "settings.html", { waitUntil: "load" });
+    // the demo tutor's plan state (free / trial / paid) and the card lookup are slow and change as people test: wait until the card has drawn its plan line AND its action button
+    await page.waitForFunction(() => { const c = document.getElementById("plan-card"); return c && c.style.display !== "none" && /active student/.test(c.textContent) && !!c.querySelector('button[data-act="checkout"], button[data-act="portal"]'); }, null, { timeout: 25000 }).catch(() => {});
     const card = await page.textContent("#plan-card").catch(() => "");
+    if (!/Solo Pro/.test(card)) console.log("  (debug) url " + page.url() + " card: " + JSON.stringify(card.slice(0, 200)));
     // the DEV demo tutor's plan state changes as people test it (free / trial / paid), so check the card is the usual solo one
     ok(/Solo Pro/.test(card) && /active student/.test(card), vp.n + ": solo plan card shows its usual Solo Pro / student-count text");
     ok(!!(await page.$('#plan-card button[data-act="checkout"], #plan-card button[data-act="portal"]')), vp.n + ": solo still has its checkout / manage button");
