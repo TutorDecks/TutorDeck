@@ -46,7 +46,7 @@ function override(cfg) {
       if (cfg.denied) return res(null, "NOT_ALLOWED: your account can't record or reverse payments at this centre");
       var s = S(), SCx = window.StatementCore;
       function ctx() { var links = {}; s.payers.forEach(function (p) { links[p.key] = p.hid; }); return { today: TODAY, settings: { auto_confirm: "exact_only", window_before_days: 7, window_after_days: 90 }, links: links, invoices: s.inv }; }
-      function invOf(i) { return { id: i.id, number: i.number, balance_cents: i.bal, due_date: i.due, household: i.hname }; }
+      function invOf(i) { return { id: i.id, number: i.number, balance_cents: i.bal, due_date: i.due, household: i.hname, household_id: i.hid || null }; }
       function apply(l, ids, rule, auto, remember) {
         var rem = l.cents, alloc = [], inv = ids.map(function (x) { return s.inv.filter(function (v) { return v.id === x; })[0]; }).filter(Boolean).sort(function (p, q) { return p.issue < q.issue ? -1 : 1; });
         inv.forEach(function (v) { var t = Math.min(rem, v.bal); if (t > 0) { v.bal -= t; rem -= t; alloc.push({ invoice_id: v.id, number: v.number, cents: t }); } });

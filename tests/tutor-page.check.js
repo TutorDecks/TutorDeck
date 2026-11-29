@@ -186,10 +186,19 @@ const LESSONS = [["a", -3], ["b", -1, { attendance: "late_cancelled", can_mark: 
   { const { ctx, page } = await open(b, "phone", "light", centreTutor(4), "home");
     ok(/\/home$/.test(page.url()), "solo tutor who also teaches stays on Home");
     const sheet = await page.$$eval("#tl-sheet a", (e) => e.map((x) => x.textContent.trim().replace(/\s+/g, " ")));
-    ok(sheet[0] === "My lessons", "…and finds My lessons in More: " + sheet.join(" | "));
+    ok(sheet[0] === "My centre lessons", "…and finds My centre lessons in More (UX2 name for a login with its own students): " + sheet.join(" | "));
     const nav = await page.$$eval(".tabbar a", (e) => e.map((x) => x.textContent.trim()));
     ok(nav.join(",") === "Home,Schedule,Students,Money", "main bar unchanged: " + nav.join(","));
     await ctx.close(); }
+  // B10-FIX F4: the page title and heading follow the role (a login with its own students too reads "My centre lessons"; a centre-only tutor keeps "My lessons")
+  for (const [n, want] of [[4, "My centre lessons"], [0, "My lessons"]]) {
+    for (const vp of ["desktop", "phone"]) {
+      const { ctx, page } = await open(b, vp, "light", centreTutor(n), "tutor");
+      const h1 = (await page.$$eval("h1", (e) => e.map((x) => x.textContent.trim()))).join("|");
+      ok(h1 === want && (await page.title()) === want + " \u00b7 TutorDeck", vp + ", " + (n ? "also has students" : "centre-only") + ": heading \"" + h1 + "\" and tab title \"" + (await page.title()) + "\" read \"" + want + "\"");
+      await ctx.close();
+    }
+  }
   for (const pg of ["home", "settings", "students", "calendar", "ledger", "exams"]) {
     const { ctx, page, errs } = await open(b, "desktop", "light", SOLO_ONLY, pg);   // a solo-only login (the default stub also owns a centre, which now gets the centre menu, T12c)
     const nav = await page.$$eval(".tn-links a", (e) => e.map((x) => x.textContent.trim()));

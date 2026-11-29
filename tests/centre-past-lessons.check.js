@@ -84,6 +84,16 @@ const lum = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 *
   const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const plus = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const OWNER = { members: [M(SOLO, "owner"), M(C, "owner")] };
+  // B10-FIX F3: limit 0 = the "Add past lessons" buttons are really hidden (the .btn display rule used to beat the hidden attribute), on the Lessons list and the Slots list
+  for (const mode of ["desktop", "phone", "dark"]) {
+    const tag = "[limit 0 " + mode + "] ";
+    const { ctx, page } = await open(browser, Object.assign({ off: true }, OWNER), { phone: mode === "phone", dark: mode === "dark" });
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-add"); await page.waitForTimeout(500);
+    ok(await page.locator("#sl-past").isVisible() === false, tag + "weekly-slots screen: no 'Add past lessons' button");
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=lessons"); await page.waitForSelector("#tt-list"); await page.waitForTimeout(500);
+    ok(await page.locator("#tt-past").isVisible() === false, tag + "lessons screen: no 'Add past lessons' button");
+    await ctx.close();
+  }
   for (const mode of ["desktop", "phone", "dark"]) {
     const phone = mode === "phone", tag = mode + ": ";
     const { ctx, page, errs } = await open(browser, OWNER, { phone, dark: mode === "dark" });

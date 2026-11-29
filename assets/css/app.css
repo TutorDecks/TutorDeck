@@ -1,5 +1,5 @@
-/* v364 */
-/* v364 */
+/* v365 */
+/* v365 */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 /* =====================================================================
    TutorDeck — house style (v150)
@@ -79,6 +79,7 @@ body:has(#view)::after{content:"";position:fixed;z-index:9999;left:max(24px,calc
 
 /* ---------- buttons & forms ---------- */
 .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:9px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:transform .04s,box-shadow .12s,background .12s}
+.btn[hidden]{display:none}   /* B10-FIX F3: .btn sets display, which beat the hidden attribute ("Add past lessons" stayed visible when the limit is 0) */
 .btn:hover{box-shadow:var(--shadow)} .btn:active{transform:translateY(1px)}
 .btn-primary{background:var(--navy);color:#fff;border-color:var(--navy)}
 .btn-primary:hover{background:var(--navy-2)}

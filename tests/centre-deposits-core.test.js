@@ -148,3 +148,12 @@ test("B8-FIX F5: a refunded deposit is never shown as 'to collect'", () => {
   }
   assert.equal(CD.stateChip("refunded").text, "Refunded");
 });
+
+test("B10-FIX F7: the Deposits 'not allowed' card never asks for a permission the person already holds", () => {
+  const T = CD.notAllowedText;
+  assert.equal(T({ issue_invoices: true, record_payments: false, view_revenue: false, deposit_refund_start: false }), "Only the centre owner can start deposit refunds at this centre.");
+  assert.match(T({ issue_invoices: false, record_payments: false, view_revenue: false, deposit_refund_start: false }), /Ask the centre owner to give you the “Record payments”, “View revenue” or “Issue invoices” permission/);
+  assert.match(T(null), /Ask the centre owner to give you the/);
+  assert.doesNotMatch(T({ issue_invoices: true, record_payments: false, view_revenue: false, deposit_refund_start: false }), /Issue invoices/);
+  assert.doesNotMatch(T({ issue_invoices: false, record_payments: true, view_revenue: false }), /Record payments/);
+});

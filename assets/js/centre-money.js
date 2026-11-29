@@ -182,7 +182,8 @@
   }
   async function discardOne(id, label) {
     var why = await TL.prompt({ title: "Discard the draft for " + label + "?", message: "Its lessons become ready to invoice again. Say why (kept in the record).", placeholder: "Reason", confirmText: "Discard draft", danger: true });
-    if (!why) return;
+    if (why == null) return;
+    if (!why) return say("Say why. The reason is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
     closeSheet();
     return act(async function () {
       var r = await window.sb.rpc("centre_invoice_discard_draft", { p_invoice: id, p_reason: why });
@@ -291,6 +292,8 @@
   // owner" when the second approver that four-eyes needs went away. In-app only; the e-mail copy comes with the email provider (soon). Silent if the table isn't there.
   async function notices() {
     var box = $("cm-notices"); if (!box || !orgId) return;
+    // B10-FIX F8: a "refund approval is back to the owner" notice that is no longer true (the owner chose four-eyes again and both second approvers exist) clears itself first
+    try { await window.sb.rpc("org_notice_tidy", { p_org: orgId }); } catch (e) { /* an older database: the notice just stays until "Got it" */ }
     var r = await window.sb.from("org_notifications").select("id, title, body, created_at").eq("org_id", orgId).is("read_at", null).order("created_at", { ascending: false }).limit(5);
     if (r.error || !r.data || !r.data.length) { box.innerHTML = ""; return; }
     box.innerHTML = r.data.map(function (n) {

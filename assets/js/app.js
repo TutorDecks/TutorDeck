@@ -753,6 +753,8 @@ window.TL = (function () {
     // Which menu does this login get? (instant when remembered; one query about every 12 hours; any doubt = the usual menu)
     try { await claimInvites(); } catch (e) { /* nothing to claim */ }
     try { await detectRole(); } catch (e) { /* keep the usual menu */ }
+    // B10-FIX F4: the page title and heading were chosen before the role was settled; a login that also has its own students (mode "both") reads "My centre lessons" (centre-only tutors keep "My lessons")
+    if (active === "tutor" && MN && MN.lessonsLabel) { try { meta[0] = MN.lessonsLabel(roleMode()); document.title = meta[0] + " · TutorDeck"; } catch (e) {} }
     try { await detectOrgs(); } catch (e) { /* solo organisation, as always */ }
     try { await detectPay(); } catch (e) { /* no Your pay entry */ }          // (T4 S7b) one query about every 12 hours, only for logins that teach at a centre
     // A tutor-only login who types a solo page's address (students, ledger, planner …) goes to My lessons, like Home does.

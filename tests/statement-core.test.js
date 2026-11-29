@@ -236,3 +236,14 @@ test("B9-FIX F2: suggested invoices of different families are grouped by family 
   assert.equal(SCc.familyGroups([inv[0], inv[2]]).length, 1, "one family: no question to ask");
   assert.deepEqual(SCc.familyGroups(null), []);
 });
+
+test("B10-FIX F1: invoices group by household_id first, so two families with the same name stay two groups; the name still works alone", () => {
+  const SCc = require("../assets/js/statement-core.js");
+  const inv = [{ id: "a", number: "INV-1", household: "Tan Family", household_id: "h1", balance_cents: 6000 }, { id: "b", number: "INV-2", household: "Tan Family", household_id: "h2", balance_cents: 6000 },
+    { id: "c", number: "INV-3", household: "Tan Family", household_id: "h1", balance_cents: 2500 }];
+  const g = SCc.familyGroups(inv);
+  assert.equal(g.length, 2, "two households, one name");
+  assert.deepEqual(g[0].ids, ["a", "c"]); assert.equal(g[0].cents, 8500); assert.equal(g[0].hid, "h1"); assert.equal(g[0].name, "Tan Family"); assert.deepEqual(g[1].ids, ["b"]);
+  assert.equal(SCc.familyGroups([{ id: "x", number: "N", household: "Lim Family", balance_cents: 100 }, { id: "y", number: "M", household: "Ong Family", balance_cents: 100 }]).length, 2, "name only (older data) still groups");
+  assert.equal(SCc.familyGroups([{ id: "x", number: "N", balance_cents: 100 }, { id: "y", number: "M", balance_cents: 100 }]).length, 1, "no family info at all: one group, as before (the confirm is refused by the database if they differ)");
+});

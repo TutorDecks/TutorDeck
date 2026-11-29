@@ -15,7 +15,7 @@ def anyfn(f): return "exists (select 1 from pg_proc where pronamespace='public':
 SET = [("centre_invoice_run_rows", "B9-SET"), ("centre_invoice_run_preview", "B9-SET"), ("centre_invoice_run_create_drafts", "B9-SET")]
 FIX = [("org_validate_settings", "refund_started_by"), ("centre_refund_gate", "deposit_start"), ("centre_deposit_gate", "B9-FIX"), ("centre_deposit_release_proposal", "B9-FIX"),
        ("centre_deposit_refund_request", "B9-FIX"), ("staff_past_lessons_plan", "B9-FIX"), ("staff_past_lessons_options", "B9-FIX"),
-       ("centre_deposit_can_start", "refund_started_by"), ("centre_money_access", "deposit_refund_start"), ("staff_past_lessons_enabled", "backfill_allowed_days")]
+       ("centre_deposit_can_start", "centre_deposit_start_rule"), ("centre_money_access", "deposit_refund_start"), ("staff_past_lessons_enabled", "backfill_allowed_days")]
 UX2 = "exists (select 1 from public.org_export_catalog() c where c.tbl = 'audit_log' and c.mode = 'exclude') and not exists (select 1 from public.org_export_catalog() c where c.tbl = 'audit_log' and c.mode = 'include')"
 PRE = [("bundle 8: b8_fix (credit_consider carries B8-FIX)", has("credit_consider", "B8-FIX")),
        ("bundle 8: b8_fix (centre_deposit_status carries B8-FIX)", has("centre_deposit_status", "B8-FIX")),

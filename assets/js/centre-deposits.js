@@ -55,11 +55,18 @@
     drawSummary(); drawList();
     if (msg) UI.say(msg, false);
   }
+  // B10-FIX F7: say what is really missing. Someone who already holds "Issue invoices" must not be told to ask for it: when the centre lets only the owner start
+  // deposit refunds, the sentence says exactly that (CD.notAllowedText decides from the caller's real permissions, read with centre_money_access).
+  async function notAllowed() {
+    var acc = null; try { var r = await window.sb.rpc("centre_money_access", { p_org: orgId }); acc = r && !r.error ? r.data : null; } catch (e) {}
+    var t = CD.notAllowedText(acc);
+    $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Deposits aren’t switched on for your account</h2><p class="cm-note">' + esc(t) + '</p></div>';
+  }
   function fail(err) {
     if (CD.isMissing(err)) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Not switched on yet</h2><p class="cm-note">Deposits need <b>db/migration_centre_deposits.sql</b> run first.</p></div>'; return; }
     var m = (err && err.message) || "";
     if (/NOT_FOUND/.test(m)) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Centre not available</h2><p class="cm-note">This centre doesn’t exist, or you aren’t an owner or staff member there.</p></div>'; return; }
-    if (/NOT_ALLOWED/.test(m) && !data) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Deposits aren’t switched on for your account</h2><p class="cm-note">Ask the centre owner to give you the “Record payments”, “View revenue” or “Issue invoices” permission (invoice staff can use this tab when the centre lets them start deposit refunds).</p></div>'; return; }
+    if (/NOT_ALLOWED/.test(m) && !data) { notAllowed(); return; }
     UI.say(CD.errorText(err), true);
   }
   async function detectOwner() {
@@ -117,7 +124,8 @@
     if (busy) return;
     var s = cur.status, q = CD.waiveQuestion(s);
     var why = await TL.prompt({ title: q.title, message: q.message, placeholder: q.placeholder, confirmText: "Waive deposit", danger: true });
-    if (!why) return;
+    if (why == null) return;
+    if (!why) return sheetMsg("Say why. It is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
     busy = true;
     var r = await rpc("centre_deposit_waive", { p_student: s.student_id, p_reason: why });
     busy = false;

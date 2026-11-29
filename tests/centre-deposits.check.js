@@ -44,6 +44,10 @@ function override(cfg) {
         var q = (a.p_q || "").toLowerCase(), rows = [{ id: "st9", name: "Zed Zhang", level: "P5", household_name: "Zhang Family" }, { id: "st1", name: "Newton Ng", level: "P6", household_name: "Ng Family" }].filter(function (x) { return !q || x.name.toLowerCase().indexOf(q) > -1; });
         return res({ rows: rows, total: rows.length, counts: {} });
       }
+      if (cfg.denied) {   // B10-FIX F7: the person may not open Deposits; centre_money_access says what they hold
+        if (nm === "centre_money_access") return res(Object.assign({ issue_invoices: false, record_payments: false, view_revenue: false, deposit_refund_start: false }, cfg.denied));
+        if (/^centre_deposit/.test(nm)) return res(null, "NOT_ALLOWED: deposits need the Record payments, View revenue or Issue invoices permission");
+      }
       if (!/^centre_(invoice|set_opening|deposit|record_payment)/.test(nm)) return rpc(nm, a);
       if (cfg.missing) return res(null, "Could not find the function public." + nm);
       var s = S();
@@ -230,6 +234,13 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     ok(await page.locator("#cd-open").count() === 0, "staff never see the owner-only opening-balance button");
     ok(/No deposits yet/.test(await text(page, "#cd-list")), "an empty centre explains where deposits come from: " + (await text(page, "#cd-list")).slice(0, 60));
     ok(errs.length === 0, "staff: no console errors " + errs.join("|")); await ctx.close();
+  }
+  // B10-FIX F7: staff who already hold Issue invoices are never asked to get it; with an owner-only starter rule they read the one true sentence
+  for (const [label, held, re, not] of [["issue-invoices staff, owner-only starts", { issue_invoices: true }, /Only the centre owner can start deposit refunds at this centre\./, /Issue invoices/]]) {
+    const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "staff")], denied: held });
+    await page.goto(BASE + "centre-money.html?id=c1&tab=deposits"); await page.waitForSelector("#cm-dep .cm-block");
+    const t = await text(page, "#cm-dep");
+    ok(re.test(t) && !not.test(t), label + ": the card says \"" + t.replace(/\s+/g, " ").slice(0, 150) + "\""); await ctx.close();
   }
   {
     const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], missing: true });

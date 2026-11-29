@@ -31,6 +31,7 @@ function override(cfg) {
     c.rpc = function (nm, a) {
       window.__calls.push([nm, a]);
       if (nm === "staff_home") return res({ org_id: "c1", org_name: "Demo Learning Centre", status: "active", today: TODAY, can: { students: true, timetable: true, charges: true }, students_active: 4, today_lessons: 0 });
+      if (nm === "org_notice_tidy") { if (cfg.tidy) { var s1 = S(); var n1 = s1.notes.length; s1.notes = []; save(s1); return res(n1); } return res(0); }   // B10-FIX F8: the database marks the stale notice read when four-eyes is chosen again and both approvers exist
       if (nm === "org_notification_dismiss") { var s0 = S(); s0.notes = s0.notes.filter(function (n) { return n.id !== a.p_id; }); save(s0); return res(true); }
       if (!/^centre_(invoice_account|invoice_applications|undo_application|family_credit|refund_list)/.test(nm)) return rpc(nm, a);
       if (cfg.missing && /applications|undo/.test(nm)) return res(null, "Could not find the function public." + nm);
@@ -158,6 +159,14 @@ async function openInvoice(page) {
       await page.click("#cm-notices [data-dismiss]"); await page.waitForFunction(() => document.querySelector("#cm-notices").children.length === 0);
       ok(await calls(page, "org_notification_dismiss") === 1, tag + "“Got it” dismisses it (once)");
       await page.reload(); await page.waitForSelector("#cr-sum"); ok(await page.locator("#cm-notices [data-dismiss]").count() === 0, tag + "and it stays gone");
+      ok(errs.length === 0, tag + "no page errors " + errs.join("|")); await ctx.close();
+    }
+    // ---- 5b. B10-FIX F8: the notice is stale (the owner chose four-eyes again and both second approvers exist): the Money page clears it itself, no "Got it" needed
+    {
+      const note = { id: "n2", title: "Refund approval is back to “the owner approves”", body: "stale", created_at: new Date().toISOString() };
+      const { ctx, page, errs } = await open(browser, Object.assign({ notes: [note], tidy: true }, OWNER), o);
+      await page.goto(BASE + "centre-money.html?id=c1&tab=refunds"); await page.waitForSelector("#cr-sum"); await page.waitForTimeout(400);
+      ok(await calls(page, "org_notice_tidy") >= 1 && await page.locator("#cm-notices [data-dismiss]").count() === 0, tag + "a notice that is no longer true clears itself on load");
       ok(errs.length === 0, tag + "no page errors " + errs.join("|")); await ctx.close();
     }
     // ---- 6. the settings wizard: four-eyes is switched off, with the reason, until a second approver exists
