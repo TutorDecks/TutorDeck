@@ -283,7 +283,7 @@ drop function if exists public.wa_connect_gate(uuid), public.wa_connection_get(u
 drop function if exists public.wa_plan(uuid, boolean), public.wa_claim(uuid, int), public.wa_complete(uuid, text, text, text, text, int), public.wa_mark_delivery(uuid, text, text, text),
   public.wa_optout(uuid, text), public.wa_active_orgs(), public.wa_conn_lookup(text), public.wa_conn_for_org(uuid), public.wa_secret_read(uuid, text),
   public.wa_secret_save(uuid, uuid, text, text, text, text), public.wa_secret_remove(uuid, uuid, text), public.wa_template_upsert(uuid, text, text, text, text, text),
-  public.wa_note_test(uuid, uuid, text, text, text, text);
+  public.wa_note_test(uuid, uuid, text, text, text, text), public.wa_template_plan(uuid), public.wa_test_mode(uuid);
 drop function if exists public.wa_enqueue_rows(uuid, text, uuid, uuid, uuid, uuid, uuid, boolean, int, timestamptz, boolean), public.wa_gate(uuid, text), public.wa_org_cfg(uuid, date),
   public.wa_is_quiet(jsonb, time), public.wa_tpl(jsonb, text), public.wa_cfg(jsonb), public.wa_tpl_default(text), public.wa_allowed_fields(text), public.wa_mask(text), public.wa_phone_wa(text),
   public.wa_log_guard(), public.wa_queue_guard();

@@ -18,6 +18,8 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 - Google calendar ids, mail-provider message ids and payment-proof file paths.
 - Payout account numbers and holder names, unless the owner ticked "include full payout numbers" (masked as •••••1234 otherwise).
 - **Audit log** (`audit_log`): The audit log is TutorDeck's own tamper-evident record of who changed what. It holds copies of whole rows and login ids, and it is never put in a file you can edit; ask TutorDeck support if you need to see it.
+- **WhatsApp access keys** (`wa_secrets`): Your encrypted WhatsApp access keys. They are write-only: nobody, not even you or TutorDeck staff, can read them back, so they are never put in a file. Your own Meta account has the originals.
+- **WhatsApp account ids** (`wa_connections`): Your WhatsApp account ids and the key in your webhook address. They are kept in your own Meta account and are never put in a file.
 - **Invoice share links** (`centre_invoice_share`): Invoice share links. Anyone holding one link can read that invoice, so the links are never put in a file.
 - **In-app notices** (`org_notifications`): In-app notices addressed to individual users. They are not business records and name login accounts.
 - **Import bookkeeping** (`import_items`): The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv.
@@ -67,6 +69,9 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 | `tutor_requests.csv` | `schedule_requests` | Tutor requests |
 | `emails_queued.csv` | `email_queue` | Emails to families: queue |
 | `emails_sent_log.csv` | `email_send_log` | Emails to families: send log |
+| `whatsapp_queued.csv` | `wa_queue` | WhatsApp messages: queue |
+| `whatsapp_sent_log.csv` | `wa_send_log` | WhatsApp messages: send log |
+| `whatsapp_templates.csv` | `wa_templates` | WhatsApp templates: Meta approval status |
 | `invoice_number_counters.csv` | `org_counters` | Invoice number counters |
 | `invitation_emails_sent.csv` | `org_invite_mail_log` | Invitation emails sent |
 | `materials.csv` | `materials` | Teaching materials (list only) |
@@ -194,6 +199,11 @@ Parents' and guardians' names and contact details. This is personal data under t
 | `relation` | Relationship to the student. |
 | `phone` | Phone number. |
 | `email` | Email address. |
+| `whatsapp_ok` | True if this parent agreed to WhatsApp messages. |
+| `whatsapp_ok_by` | Who recorded the consent (the person's name; "Former member" if they have since left the centre). |
+| `whatsapp_ok_at` | When consent was recorded or withdrawn (UTC). |
+| `whatsapp_ok_source` | staff, or stop_reply (the parent replied STOP). |
+| `whatsapp_status` | ok, or bad (WhatsApp could not deliver to this number). |
 | `created_at` | When the row was created (UTC). |
 
 ## `students.csv` — Students
@@ -823,6 +833,59 @@ Every attempt to send an email to a family, with the result. The address is mask
 | `attempt` | Attempt number. |
 | `by_user` | Who triggered it (the person's name; "Former member" if they have since left the centre). |
 | `at` | When (UTC). |
+
+## `whatsapp_queued.csv` — WhatsApp messages: queue
+
+Each WhatsApp message to a family or to your staff number that was asked for, waiting, held, sent or stopped.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
+| `kind` | lesson_reminder, invoice, overdue, receipt, absence or staff_alert. |
+| `invoice_id` | The invoice. |
+| `payment_id` | The payment (for a receipt). |
+| `lesson_id` | The lesson. |
+| `household_id` | The family. |
+| `guardian_id` | The parent or guardian. |
+| `reminder_no` | Which overdue reminder this is. |
+| `status` | queued, held, sending, sent, failed, cancelled or skipped. |
+| `reason` | Why it was held, skipped or failed. |
+| `attempts` | Send attempts. |
+| `not_before` | Not sent before (UTC). |
+| `requested_by` | Who asked for it (the person's name; "Former member" if they have since left the centre). |
+| `requested_at` | When (UTC). |
+| `updated_at` | Last change (UTC). |
+
+## `whatsapp_sent_log.csv` — WhatsApp messages: send log
+
+Every attempt to send a WhatsApp message and what Meta reported back. The number is masked.
+
+| Column | Meaning |
+|---|---|
+| `id` | Number of the entry. |
+| `queue_id` | The queued message (whatsapp_queued.csv id). |
+| `kind` | What kind of message. |
+| `invoice_id` | The invoice. |
+| `lesson_id` | The lesson. |
+| `guardian_id` | The parent or guardian. |
+| `to_masked` | The number, masked. |
+| `template` | Template type used. |
+| `result` | sent, delivered, read, failed, retry, held, stopped, skipped, cancelled, blocked_preview or test_sent. |
+| `attempt` | Attempt number. |
+| `by_user` | Who triggered it (the person's name; "Former member" if they have since left the centre). |
+| `at` | When (UTC). |
+
+## `whatsapp_templates.csv` — WhatsApp templates: Meta approval status
+
+Which message templates were last seen as approved, pending or rejected in your Meta account.
+
+| Column | Meaning |
+|---|---|
+| `kind` | The message type. |
+| `meta_name` | The template name in Meta. |
+| `language` | Template language. |
+| `status` | approved, pending, rejected, paused, disabled, missing or unchecked. |
+| `checked_at` | When it was last checked (UTC). |
 
 ## `invoice_number_counters.csv` — Invoice number counters
 

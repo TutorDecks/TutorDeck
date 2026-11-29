@@ -288,7 +288,7 @@
       }).join("") + "</select>" + (fe && !fe.ready ? '<span class="og-help" id="og-fe-why">' + esc(fe.reason) + "</span>" : "");
     } else {
       var shown = f.type === "money" ? (v == null ? "" : M.format(v, { symbol: false }).replace(/,/g, "")) : f.type === "percent" ? (v == null ? "" : String(v / 100))
-        : f.type === "list" ? (v || []).join(", ") : (v == null ? "" : v);
+        : (f.type === "list" || f.type === "words") ? (v || []).join(", ") : (v == null ? "" : v);
       var t = f.type === "email" ? "email" : f.type === "color" ? "color" : f.type === "date" ? "date" : (f.type === "number" || f.type === "days") ? "number" : "text";
       var extra = (f.type === "money" || f.type === "percent") ? ' inputmode="decimal"' : t === "number" ? ' min="0" step="1"' : "";
       input = '<input id="' + id + '" type="' + t + '" data-path="' + f.path + '" data-type="' + f.type + '" value="' + esc(shown) + '"' + extra + (lock ? " disabled" : "") +
@@ -305,6 +305,7 @@
     if (t === "percent") { var b = M.parse(v || "0"); return b == null ? NaN : b; }        // "9" → 900 bp, same 2-decimal parser
     if (t === "number" || t === "days") return v === "" ? 0 : Number(v);
     if (t === "list") return v ? v.split(",").map(function (x) { return Number(x.trim()); }) : [];
+    if (t === "words") return v ? v.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
     return v;
   }
   function bindFields(step) {

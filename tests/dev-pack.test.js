@@ -48,3 +48,13 @@ test("b9 pack: the can_start marker names centre_deposit_start_rule (where the t
   assert.ok(sql.includes("proname='centre_deposit_can_start' and prosrc like '%centre_deposit_start_rule%'"));
   assert.ok(!sql.includes("proname='centre_deposit_can_start' and prosrc like '%refund_started_by%'"));
 });
+
+test("docs/orchestrator/dev-apply-pack-whatsapp.sql is up to date, is DEV-only and carries migration_whatsapp verbatim", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-whatsapp.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-whatsapp.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-whatsapp.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  assert.ok(sql.includes(fs.readFileSync(path.join(__dirname, "../db/migration_whatsapp.sql"), "utf8").trim()));
+  assert.doesNotMatch(sql, /\bdelete\s+from\s+public\.(?!wa_)/i);
+});

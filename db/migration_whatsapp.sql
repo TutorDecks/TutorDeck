@@ -1209,6 +1209,31 @@ begin
   return n;
 end $$;
 
+-- the templates the server should look at for a centre: every message type with the name and language its settings point at, whether it is switched on, and what we last saw
+create or replace function public.wa_template_plan(p_org uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare cfg jsonb; k text; t jsonb; w wa_templates; res jsonb := '[]'::jsonb; is_on boolean;
+begin
+  cfg := wa_org_cfg(p_org, coalesce(email_today(p_org), current_date));
+  foreach k in array array['lesson_reminder', 'invoice', 'overdue', 'receipt', 'absence', 'staff_alert', 'test'] loop
+    t := case when k = 'test' then wa_tpl_default('test') || '{"language":"en"}'::jsonb else wa_tpl(cfg, k) end;
+    is_on := (cfg->>'enabled')::boolean and case k when 'lesson_reminder' then (cfg#>>'{lesson_reminder,enabled}')::boolean when 'invoice' then cfg->>'invoice_mode' <> 'off'
+      when 'overdue' then (cfg#>>'{overdue,enabled}')::boolean when 'receipt' then (cfg->>'receipt')::boolean when 'absence' then (cfg->>'absence')::boolean
+      when 'staff_alert' then (cfg#>>'{staff_alert,enabled}')::boolean else false end;
+    select * into w from wa_templates x where x.org_id = p_org and x.kind = k;
+    res := res || jsonb_build_object('kind', k, 'name', t->>'name', 'language', t->>'language', 'enabled', is_on,
+      'status', case when w.org_id is null or w.meta_name <> t->>'name' or w.language <> t->>'language' then 'unchecked' else w.status end,
+      'checked_at', case when w.org_id is null or w.meta_name <> t->>'name' then null else w.checked_at end);
+  end loop;
+  return res;
+end $$;
+
+-- the centre's own test-mode setting, for the server's "send a test message" button
+create or replace function public.wa_test_mode(p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((wa_org_cfg(p_org, coalesce(email_today(p_org), current_date))->>'test_mode')::boolean, false)
+$$;
+
 -- the centres the job has to look at: WhatsApp switched on, or something still waiting
 create or replace function public.wa_active_orgs() returns table(org_id uuid)
 language sql stable security definer set search_path = public as $$
@@ -1243,7 +1268,7 @@ begin
   -- the server only
   foreach f in array array['wa_plan(uuid,boolean)', 'wa_claim(uuid,int)', 'wa_complete(uuid,text,text,text,text,int)', 'wa_mark_delivery(uuid,text,text,text)', 'wa_optout(uuid,text)', 'wa_active_orgs()',
     'wa_conn_lookup(text)', 'wa_conn_for_org(uuid)', 'wa_secret_read(uuid,text)', 'wa_secret_save(uuid,uuid,text,text,text,text)', 'wa_secret_remove(uuid,uuid,text)',
-    'wa_template_upsert(uuid,text,text,text,text,text)', 'wa_note_test(uuid,uuid,text,text,text,text)'] loop
+    'wa_template_upsert(uuid,text,text,text,text,text)', 'wa_note_test(uuid,uuid,text,text,text,text)', 'wa_template_plan(uuid)', 'wa_test_mode(uuid)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

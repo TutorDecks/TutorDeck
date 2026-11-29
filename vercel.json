@@ -130,6 +130,11 @@
       ]
     }
   ],
+  "rewrites": [
+    { "source": "/api/whatsapp-webhook", "destination": "/api/whatsapp?a=webhook" },
+    { "source": "/api/whatsapp-cron", "destination": "/api/whatsapp?a=cron" },
+    { "source": "/api/whatsapp-send", "destination": "/api/whatsapp?a=send" }
+  ],
   "crons": [
     { "path": "/api/billing-cron", "schedule": "30 16 * * *" },
     { "path": "/api/email-cron", "schedule": "0 1 * * *" }
@@ -158,6 +163,9 @@
     },
     "api/brevo-webhook.js": {
       "maxDuration": 15
+    },
+    "api/whatsapp.js": {
+      "maxDuration": 60
     }
   }
 }

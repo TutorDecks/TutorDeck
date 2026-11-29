@@ -153,7 +153,7 @@ test("T4 S0/S4/S6: trial, percentage-pay and the unbuilt deposit options are 'co
   assert.deepEqual(field("tutor_pay.payout_method").soonOptions, ["bank_file"], "only the manual list is built; the bank file waits for the owner's bank");
   assert.ok(field("billing.deposit.due").soonOptions.includes("before_first_lesson"));
   // the sub-headings carry the same badge and say what is missing (the deposit heading is live from S4: it says what is still to come)
-  for (const g of S.STEPS.flatMap((s) => s.fields).filter((f) => f.type === "group")) { if (g.label !== "Refundable deposit" && g.label !== "Late fees") assert.equal(g.soon, true, g.label); assert.match(g.help, /later update/); }
+  for (const g of S.STEPS.flatMap((s) => s.fields).filter((f) => f.type === "group" && f.label !== "WhatsApp messages")) { if (g.label !== "Refundable deposit" && g.label !== "Late fees") assert.equal(g.soon, true, g.label); assert.match(g.help, /later update/); }
   // T4 S6: every late-fee option is built (proposals a person approves or waives); only "a line on the next invoice" is still to come
   for (const p of ["billing.late_fee.enabled", "billing.late_fee.repeat", "billing.late_fee.type", "billing.late_fee.amount_cents", "billing.late_fee.percent_bp", "billing.late_fee.after_days",
     "billing.late_fee.cap_cents", "billing.late_fee.show_as", "billing.late_fee.waived_by"]) assert.ok(!field(p).soon, p + " is built in S6");

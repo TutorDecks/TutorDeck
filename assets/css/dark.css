@@ -1654,6 +1654,17 @@ html[data-theme="dark"] .ce-chk{border-top:1px solid var(--line)}
 html[data-theme="dark"] .ce-chk:first-child{border-top:none}
 html[data-theme="dark"] .ce-chk input{accent-color:var(--accent)}
 html[data-theme="dark"] .ce-chk:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+html[data-theme="dark"] .cw-sec{border-top:1px solid var(--line)}
+html[data-theme="dark"] .cw-sec:first-of-type{border-top:none}
+html[data-theme="dark"] .cw-in,
+html[data-theme="dark"] #cw-q,
+html[data-theme="dark"] #cw-pid,
+html[data-theme="dark"] #cw-wid,
+html[data-theme="dark"] #cw-to{border:1px solid var(--line);background:#172235;color:var(--ink)}
+html[data-theme="dark"] .cw-guide summary{color:var(--accent-ink)}
+html[data-theme="dark"] .cw-body{background:#1E2531;border:1px solid var(--line)}
+html[data-theme="dark"] .cw-t{border-top:1px solid var(--line)}
+html[data-theme="dark"] .cw-t:first-child{border-top:none}
 html[data-theme="dark"] .st-out{color:var(--muted)}
 html[data-theme="dark"] .st-lab{color:var(--ink)}
 html[data-theme="dark"] .st-up input[type=text],
