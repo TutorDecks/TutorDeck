@@ -288,7 +288,8 @@
     (rows || []).forEach(function (r) {
       var k = r.session_key || r.slot_id;
       if (!by[k]) { by[k] = { key: k, slot_id: r.slot_id, org_id: r.org_id, weekday: r.weekday, start_time: r.start_time, end_time: r.end_time, subject: r.subject, org_name: r.org_name, students: [],
-                              can_change: !!r.can_change, is_group: !!r.is_group, awaiting_centre: !!r.awaiting_centre, pending_request: r.pending_request || null, pending_kind: r.pending_kind || null }; out.push(by[k]); }
+                              can_change: !!r.can_change, is_group: !!r.is_group, awaiting_centre: !!r.awaiting_centre, pending_request: r.pending_request || null, pending_kind: r.pending_kind || null,
+                              starts_on: r.starts_on || null, stopped_from: r.stopped_from || null, change_notice_days: r.change_notice_days, stop_notice_days: r.stop_notice_days, inside_notice: r.inside_notice }; out.push(by[k]); }
       by[k].students.push({ id: r.student_id, name: r.student_name, level: r.student_level });
     });
     return out.sort(function (a, b) { return a.weekday - b.weekday || (a.start_time < b.start_time ? -1 : a.start_time > b.start_time ? 1 : 0); });
@@ -327,9 +328,11 @@
     BAD_LINK: "Please paste a link that starts with https:// and has no spaces (500 characters at most).",
     CANCELLED: "That lesson was cancelled.",
     PAST: "That lesson is over, so its link can't be changed.",
-    BAD_RANGE: "Please pick an end day from today up to 62 days ahead."
+    BAD_RANGE: "Please pick an end day from today up to 62 days ahead.",
+    NOTICE: "That is closer than your centre's notice. Please pick a later day, or ask an admin.",
+    SLOT_STOPPED: "That weekly slot already stops before that day."
   };
-  var OWN_DETAIL = { LIMIT: 1, STUDENT_ENDED: 1, BAD_DATE: 1, BAD_TIME: 1, TOO_LONG: 1, TOO_LATE: 1, HOLIDAY: 1, ALREADY_THERE: 1, CLASH: 1, SLOT_CLASH: 1, TUTOR_CLASH: 1, BAD_RANGE: 1 };
+  var OWN_DETAIL = { NOTICE: 1, LIMIT: 1, STUDENT_ENDED: 1, BAD_DATE: 1, BAD_TIME: 1, TOO_LONG: 1, TOO_LATE: 1, HOLIDAY: 1, ALREADY_THERE: 1, CLASH: 1, SLOT_CLASH: 1, TUTOR_CLASH: 1, BAD_RANGE: 1 };
   function ownErrorText(err) {
     var msg = String((err && err.message) || ""), m = /^([A-Z_]+)(?::|$)/.exec(msg), c = m ? m[1] : "";
     if (OWN_DETAIL[c]) {

@@ -35,6 +35,7 @@
   function lfOn(s) { return !!s.billing.late_fee.enabled; }                                        // late-fee details matter only when late fees are on
   function tutorsAsk(s) { return s.lessons.timetable_editing === "tutors_propose"; }              // only the “Tutors ask” centres have requests
   function tutorsChange(s) { return s.lessons.timetable_editing !== "admin_only"; }          // the switches and limits matter only when tutors may change lessons
+  function slotsOn(s) { return tutorsChange(s) && !!s.lessons.tutors_edit.weekly_slots; }    // T6.5: the notice rules matter only when tutors may change their weekly slots
   var HOLIDAYS_SOON = "Skipping holidays comes in a later update; for now cancel or delete a holiday lesson by hand.";
   // Field: { path, label, type, options?, help?, soon?, show?(s) }
   // types: text, email, color, date (YYYY-MM-DD or empty), toggle, select, number, money (cents), percent (bp), days, list (number list),
@@ -256,6 +257,13 @@
         help: "No make-up credit is created by the tutor's cancel; staff decide that." },
       { path: "lessons.tutors_edit.weekly_slots", keywords: ["timetable", "recurring", "weekly slot"], parent: ["lessons.timetable_editing"], label: "A tutor may add, change or stop their own weekly slots", type: "toggle", show: tutorsChange,
         help: "Only for students assigned to them, and never a group class. A new slot copies the student's latest rate; with none, you confirm the price before it can be invoiced." },
+      { path: "tutor_edit.change_notice_days", keywords: ["notice", "weekly slot", "change day", "change time", "change length", "how many days"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A tutor can change a weekly slot only from a day at least this many days away", type: "days", show: slotsOn,
+        help: "Changing the day, start time or length. The change starts on a day the tutor picks, never touches past lessons or any lesson already marked, paid or invoiced, and the tutor never sees a price. For example 7: today is Monday, the earliest start is next Monday." },
+      { path: "tutor_edit.stop_notice_days", keywords: ["notice", "stop slot", "cancel slot", "leave", "how many days"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A tutor can stop a weekly slot only from a day at least this many days away", type: "days", show: slotsOn,
+        help: "Stopping a slot for good needs the same notice or more: this can't be lower than the notice for a change. Its coming lessons that nobody has marked, paid or invoiced are cancelled with no charge." },
+      { path: "tutor_edit.inside_notice", keywords: ["short notice", "too late", "request", "approve", "refuse"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A change or stop that is closer than that", type: "select", show: slotsOn, options: [
+        o("request", "Becomes a request an admin approves"), o("refuse", "Is refused, with the reason in plain words")],
+        help: "Requests wait under “Waiting for you” on the centre Home, like every other request, and run out after the days set above. Staff are told of every change in the Tutor changes list; TutorDeck does not message the family." },
       { path: "lessons.tutors_edit.generate", keywords: ["create lessons", "timetable"], parent: ["lessons.timetable_editing"], label: "A tutor may create their own lessons from their weekly slots", type: "toggle", show: tutorsChange,
         help: "The same button you have, but only for that tutor's own slots. Pressing it twice makes nothing twice, and holidays are skipped." },
       { path: "lessons.tutors_edit.one_off", keywords: ["extra lesson", "ad hoc", "single lesson"], parent: ["lessons.timetable_editing"], label: "A tutor may add a one-off lesson", type: "toggle", show: tutorsChange,
@@ -291,7 +299,10 @@
       { path: "lessons.auto_assign_tutors", keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], label: "A weekly slot with a tutor also adds that tutor to the student's assigned tutors", type: "toggle",
         help: "Only ever adds: nobody is taken off. Switch it off to choose assigned tutors by hand on the student's page." },
       { path: "lessons.tutors_see_parent_contact", keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], label: "Tutors can see parents' contact details", type: "toggle",
-        help: "Tutors always see student names and levels." }
+        help: "Tutors always see student names and levels." },
+      { path: "tutors.may_contact_parents", keywords: ["whatsapp", "call parents", "message parents", "direct contact", "tutor parent", "phone"], parent: ["lessons.tutors_see_parent_contact"], label: "Tutors may contact parents directly", type: "select", options: [
+        o("off", "No: tutors don't contact parents through TutorDeck"), o("tap_to_contact", "Yes: a tutor's lesson shows the parent's number with WhatsApp and call buttons")],
+        help: "Only for students assigned to that tutor, and only on their own lessons. Choosing yes shows the number even with the switch above off; with that switch on, tutors still see the number as before (the buttons need this choice). TutorDeck sends nothing itself." }
     ]},
     { id: "tutor_pay", n: 8, title: "Tutor pay", fields: [
       { path: "tutor_pay.mode", keywords: ["salary", "wages", "payroll", "commission", "pay run", "payslip", "report"], label: "Tutor pay", type: "select", options: [o("off", "Off"), o("report", "Lessons-taught report only"), o("full", "Full pay calculation")] },
@@ -355,6 +366,8 @@
       lessons: { class_type: "both", timetable_editing: "admin_only", tutors_edit: { postpone: true, cancel: false, weekly_slots: false, generate: false, one_off: false, link: false },
         min_notice_hours: 24, max_changes_per_month: 0, request_expiry_days: 14, notify_family: "list_for_admin", attendance_by: "tutor", attendance_window_days: 14, backfill_allowed_days: 31, cancellations_marked_by: "admin", compensation_entered_by: "admin", trials_flagged_by: "admin", remarks: { required: false, deadline_hours: 24, visibility: "admin_only" },
         missed_remarks_reminders: true, replacement_tutors: true, auto_assign_tutors: true, tutors_see_parent_contact: false },
+      tutor_edit: { change_notice_days: 7, stop_notice_days: 14, inside_notice: "request" },
+      tutors: { may_contact_parents: "off" },
       tutor_pay: { mode: "report", payable_when: "parent_paid", rate_model: "per_hour", percent_base: "billed_after_discounts", part_payments: "after_full", cancelled_lessons: "pay_if_charged", group_count: "attended", adjustments: true,
         cycle: { cutoff_day: 31, pay_day: 7 }, payout_method: "manual_list", tutors_see_own_pay: "per_lesson_and_total" },
       data: {}
@@ -431,6 +444,11 @@
     }
     if (!Array.isArray(s.payments.modes) || !s.payments.modes.length) e.push("Pick at least one way for parents to pay.");
     var mn = s.lessons.min_notice_hours; if (mn != null && !(Number.isSafeInteger(mn) && mn >= 0 && mn <= 168)) e.push("Notice before a tutor's change must be 0–168 hours.");
+    var te = s.tutor_edit;                                                              // T6.5 (db: org_validate_settings in migration_tutor_edit_slots.sql)
+    if (te) {
+      ["change_notice_days", "stop_notice_days"].forEach(function (k) { if (te[k] != null && !(Number.isSafeInteger(te[k]) && te[k] >= 0 && te[k] <= 180)) e.push("Notice for a weekly-slot change or stop must be 0–180 days."); });
+      if (te.stop_notice_days != null && te.change_notice_days != null && te.stop_notice_days < te.change_notice_days) e.push("Stopping a weekly slot needs at least as many days of notice as changing it.");
+    }
     var mc = s.lessons.max_changes_per_month; if (mc != null && !(Number.isSafeInteger(mc) && mc >= 0 && mc <= 500)) e.push("Changes per tutor per month must be 0–500 (0 = no limit).");
     var st = s.payments.statement;                                                    // T34 (db: org_validate_settings in migration_statement_matching.sql)
     if (st) {

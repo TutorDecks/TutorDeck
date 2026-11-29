@@ -148,7 +148,7 @@
     ["statement_payer_links", "statement_payer_names.csv", "Remembered payer names", "Names that appear on your bank statement and the family each was matched to.", [
       ["id", C.id], ["payer_key", "The payer name, simplified for matching."], ["household_id", "The family."], ["times_used", "How often it was used."], ["last_used", "Date last used."], ["created_at", C.created]]],
     ["schedule_requests", "tutor_requests.csv", "Tutor requests", "Each change a tutor asked for when the centre asks tutors to propose (move, cancel, add a lesson, weekly slot, online link), and how staff answered.", [
-      ["id", C.id], ["membership_id", "The tutor who asked (people_tutors_and_staff.csv id)."], ["kind", "postpone, revert, cancel, add_lesson, save_slot, stop_slot, generate or link."], ["student_id", "The student."],
+      ["id", C.id], ["membership_id", "The tutor who asked (people_tutors_and_staff.csv id)."], ["kind", "postpone, revert, cancel, add_lesson, save_slot, stop_slot, slot_change, slot_stop, generate or link."], ["student_id", "The student."],
       ["lesson_id", "The lesson."], ["slot_id", "The weekly slot."], ["reason", "The tutor's own words."], ["status", "pending, approved, declined, cancelled, expired or no_longer_possible."],
       ["decision_code", "The rule that stopped it, if any."], ["decision_reason", "What staff or the system told the tutor."], ["decided_by", C.who("Who answered")], ["decided_at", "When (UTC)."],
       ["created_at", C.created], ["expires_at", "When it runs out (UTC)."]]],

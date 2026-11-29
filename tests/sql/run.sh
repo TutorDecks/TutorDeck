@@ -233,6 +233,16 @@ if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did n
 echo "PASS undoing b10_fix puts stmt_queue back exactly"
 $P -f db/migration_b10_fix_down.sql                         # safe to run twice
 $P -f db/migration_b10_fix.sql                              # and again: the shipped state
+FDEFS_BEFORE_TE=$(fdefs)
+$P -f db/migration_tutor_edit_slots.sql                     # T6.5 (LAST link): a tutor changes / stops their own weekly slot from a day, with notice; tutors tap to contact parents
+$P -f db/migration_tutor_edit_slots.sql                     # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/tutor_edit_slots_test.sql
+$P -f db/migration_tutor_edit_slots_down.sql
+if [ "$FDEFS_BEFORE_TE" != "$(fdefs)" ]; then echo "FAIL: undoing tutor_edit_slots did not put every function back exactly"; exit 1; fi
+echo "PASS undoing tutor_edit_slots puts every function back exactly"
+$P -f db/migration_tutor_edit_slots_down.sql                # safe to run twice
+$P -f db/migration_tutor_edit_slots.sql                     # and again: the shipped state
+$P -f db/migration_tutor_edit_slots_down.sql                # (undone first: the chain below unwinds bundles 9 and 8 in reverse)
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
 $P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql

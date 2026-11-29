@@ -48,3 +48,14 @@ test("b9 pack: the can_start marker names centre_deposit_start_rule (where the t
   assert.ok(sql.includes("proname='centre_deposit_can_start' and prosrc like '%centre_deposit_start_rule%'"));
   assert.ok(!sql.includes("proname='centre_deposit_can_start' and prosrc like '%refund_started_by%'"));
 });
+
+test("docs/orchestrator/dev-apply-pack-tutor-edit-slots.sql is up to date, is DEV-only and carries migration_tutor_edit_slots verbatim", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-tutor-edit-slots.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-tutor-edit-slots.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-tutor-edit-slots.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  assert.ok(sql.includes(fs.readFileSync(path.join(__dirname, "../db/migration_tutor_edit_slots.sql"), "utf8").trim()), "the migration is in the pack verbatim");
+  assert.doesNotMatch(sql, /\bdrop\s+table\b/i);
+  assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-tutor-edit-slots.md")), "the plain-words page exists");
+});
