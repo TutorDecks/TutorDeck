@@ -59,5 +59,3 @@ test("b9 pack: the can_start marker names centre_deposit_start_rule (where the t
   assert.ok(sql.includes("proname='centre_deposit_can_start' and prosrc like '%centre_deposit_start_rule%'"));
   assert.ok(!sql.includes("proname='centre_deposit_can_start' and prosrc like '%refund_started_by%'"));
 });
-
-});

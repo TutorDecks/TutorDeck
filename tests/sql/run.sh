@@ -233,26 +233,51 @@ if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did n
 echo "PASS undoing b10_fix puts stmt_queue back exactly"
 $P -f db/migration_b10_fix_down.sql                         # safe to run twice
 $P -f db/migration_b10_fix.sql                              # and again: the shipped state
+# ---- BUNDLE 12 (T58): four links after b10_fix, in THIS order; org_validate_settings and org_export_catalog are replaced by several, so each later link carries the earlier ones' rules (bundle12_chain_test.sql)
 FDEFS_BEFORE_WA=$(fdefs)
-$P -f db/migration_whatsapp.sql                             # T41 (LAST link): WhatsApp to families and staff through the centre's own account; replaces org_validate_settings(jsonb) and org_export_catalog()
-$P -f db/migration_whatsapp.sql                             # safe to run twice
+$P -f db/migration_whatsapp.sql                    # T41: WhatsApp to families and staff through the centre's own account; replaces org_validate_settings(jsonb) and org_export_catalog()
+$P -f db/migration_whatsapp.sql                    # safe to run twice
 psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/whatsapp_test.sql
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -v stage=wa -f tests/sql/bundle12_chain_test.sql   # B12: every earlier link's settings and export entries survive
 $P -f db/migration_whatsapp_down.sql
 if [ "$FDEFS_BEFORE_WA" != "$(fdefs)" ]; then echo "FAIL: undoing whatsapp did not put every function back exactly"; exit 1; fi
 echo "PASS undoing whatsapp puts every function back exactly"
-$P -f db/migration_whatsapp_down.sql                        # safe to run twice
-$P -f db/migration_whatsapp.sql                             # and again: the shipped state
+$P -f db/migration_whatsapp_down.sql               # safe to run twice
+$P -f db/migration_whatsapp.sql                    # and again: the shipped state
 FDEFS_BEFORE_TE=$(fdefs)
-$P -f db/migration_tutor_edit_slots.sql                     # T6.5 (LAST link): a tutor changes / stops their own weekly slot from a day, with notice; tutors tap to contact parents
-$P -f db/migration_tutor_edit_slots.sql                     # safe to run twice
+$P -f db/migration_tutor_edit_slots.sql                    # T6.5: a tutor changes / stops their own weekly slot from a day, with notice; tutors tap to contact parents; replaces org_validate_settings(jsonb) (carries WhatsApp's rules)
+$P -f db/migration_tutor_edit_slots.sql                    # safe to run twice
 psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/tutor_edit_slots_test.sql
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -v stage=te -f tests/sql/bundle12_chain_test.sql   # B12: every earlier link's settings and export entries survive
 $P -f db/migration_tutor_edit_slots_down.sql
 if [ "$FDEFS_BEFORE_TE" != "$(fdefs)" ]; then echo "FAIL: undoing tutor_edit_slots did not put every function back exactly"; exit 1; fi
 echo "PASS undoing tutor_edit_slots puts every function back exactly"
-$P -f db/migration_tutor_edit_slots_down.sql                # safe to run twice
-$P -f db/migration_tutor_edit_slots.sql                     # and again: the shipped state
-$P -f db/migration_tutor_edit_slots_down.sql                # (undone first: the chain below unwinds bundles 9 and 8 in reverse)
+$P -f db/migration_tutor_edit_slots_down.sql               # safe to run twice
+$P -f db/migration_tutor_edit_slots.sql                    # and again: the shipped state
+FDEFS_BEFORE_LV=$(fdefs)
+$P -f db/migration_leave_centre.sql                    # T24c.5: a tutor leaves a centre; replaces org_validate_settings(jsonb), org_invite and org_export_catalog (carry the earlier links)
+$P -f db/migration_leave_centre.sql                    # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/leave_centre_test.sql
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -v stage=lv -f tests/sql/bundle12_chain_test.sql   # B12: every earlier link's settings and export entries survive
+$P -f db/migration_leave_centre_down.sql
+if [ "$FDEFS_BEFORE_LV" != "$(fdefs)" ]; then echo "FAIL: undoing leave_centre did not put every function back exactly"; exit 1; fi
+echo "PASS undoing leave_centre puts every function back exactly"
+$P -f db/migration_leave_centre_down.sql               # safe to run twice
+$P -f db/migration_leave_centre.sql                    # and again: the shipped state
+FDEFS_BEFORE_FAM=$(fdefs)
+$P -f db/migration_family_tools.sql                    # FAMILY TOOLS (LAST link): add / move / merge / split families, family credit transfer; replaces only org_export_catalog (carries every earlier entry)
+$P -f db/migration_family_tools.sql                    # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/family_tools_test.sql
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -v stage=fam -f tests/sql/bundle12_chain_test.sql   # B12: every earlier link's settings and export entries survive
+$P -f db/migration_family_tools_down.sql
+if [ "$FDEFS_BEFORE_FAM" != "$(fdefs)" ]; then echo "FAIL: undoing family_tools did not put every function back exactly"; exit 1; fi
+echo "PASS undoing family_tools puts every function back exactly"
+$P -f db/migration_family_tools_down.sql               # safe to run twice
+$P -f db/migration_family_tools.sql                    # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_family_tools_down.sql
+$P -f db/migration_leave_centre_down.sql
+$P -f db/migration_tutor_edit_slots_down.sql
 $P -f db/migration_whatsapp_down.sql
 $P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql
@@ -260,7 +285,7 @@ $P -f db/migration_b9_fix_down.sql
 $P -f db/migration_b9_set_down.sql
 $P -f db/migration_b8_fix_down.sql
 if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b9 + b8_fix did not put every function back exactly"; exit 1; fi
-echo "PASS undoing whatsapp, b10_fix, ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
+echo "PASS undoing family_tools, leave_centre, tutor_edit_slots, whatsapp, b10_fix, ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
 # undo in reverse, twice each (safe to run twice), then the whole set again, then undo again: undo + re-apply are proven on the shipped state
 for round in 1 2; do
   for m in org_export tutor_own_pay past_lessons tutor_link_propose makeup_credits invoice_email statement_matching centre_tutor_pay import; do $P -f db/migration_${m}_down.sql; $P -f db/migration_${m}_down.sql; done

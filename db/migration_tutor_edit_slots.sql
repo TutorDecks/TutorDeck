@@ -194,6 +194,56 @@ begin
   if v is not null and jsonb_typeof(v) <> 'null' and not (case when jsonb_typeof(v) = 'number' and v::text ~ '^[0-9]{1,3}$'
        then (v#>>'{}')::bigint between 0 and 366 else false end) then
     raise exception 'Days staff may add past lessons must be 0-366 (0 = off)'; end if;
+  -- T41 (WhatsApp to families and staff). Every key is optional; a key that is present must be right. EVERYTHING defaults to off. assets/js/org-settings.js has the labels and defaults and
+  -- assets/js/whatsapp-core.js the field lists (tests/org-settings.test.js and tests/whatsapp-core.test.js compare them with this).
+  if s#>'{whatsapp}' is not null and jsonb_typeof(s#>'{whatsapp}') not in ('object','null') then raise exception 'WhatsApp settings are malformed'; end if;
+  foreach k in array array['{whatsapp,enabled}','{whatsapp,test_mode}','{whatsapp,lesson_reminder,enabled}','{whatsapp,overdue,enabled}','{whatsapp,receipt,enabled}','{whatsapp,absence,enabled}',
+      '{whatsapp,staff_alert,enabled}','{whatsapp,staff_alert,on_move}','{whatsapp,staff_alert,on_cancel}','{whatsapp,staff_alert,on_add}','{whatsapp,quiet_hours,enabled}'] loop
+    v := s #> k::text[];
+    if v is not null and jsonb_typeof(v) not in ('boolean','null') then raise exception 'Setting % must be yes or no', k; end if;
+  end loop;
+  if s#>>'{whatsapp,invoice,mode}' is not null and s#>>'{whatsapp,invoice,mode}' not in ('off','staff_send','auto_on_issue') then raise exception 'Unknown WhatsApp invoice sending setting'; end if;
+  for r in select * from (values
+    ('{whatsapp,lesson_reminder,hours_before}', 1, 72, 'Send the lesson reminder 1-72 hours before the lesson'),
+    ('{whatsapp,overdue,first_after_days}', 1, 90, 'Send the first WhatsApp reminder 1-90 days after the due date'),
+    ('{whatsapp,overdue,repeat_days}', 0, 90, 'Repeat WhatsApp reminders every 0-90 days (0 = only one reminder)'),
+    ('{whatsapp,overdue,max_count}', 1, 10, 'Send 1-10 WhatsApp reminders at most'),
+    ('{whatsapp,daily_cap}', 1, 1000, 'WhatsApp messages per day must be 1-1000'),
+    ('{whatsapp,per_hour}', 1, 1000, 'WhatsApp messages per hour must be 1-1000')
+  ) as c(p, lo, hi, msg) loop
+    v := s #> r.p::text[];
+    if v is not null and jsonb_typeof(v) <> 'null' and not (case when jsonb_typeof(v) = 'number' and v::text ~ '^[0-9]{1,4}$'
+         then (v#>>'{}')::bigint between r.lo and r.hi else false end) then
+      raise exception '%', r.msg; end if;
+  end loop;
+  foreach k in array array['from','to'] loop
+    v := s #> array['whatsapp','quiet_hours',k];
+    if v is not null and jsonb_typeof(v) <> 'null' and (jsonb_typeof(v) <> 'string' or (v#>>'{}') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') then
+      raise exception 'Quiet hours must be times like 21:00 and 08:00'; end if;
+  end loop;
+  v := s #> '{whatsapp,staff_alert,number}';
+  if v is not null and jsonb_typeof(v) <> 'null' and (jsonb_typeof(v) <> 'string' or ((v#>>'{}') <> '' and (v#>>'{}') !~ '^\+[1-9][0-9]{7,14}$')) then
+    raise exception 'The staff alert number must start with + and the country code, like +6591234567'; end if;
+  -- the centre's own template names and which {field} fills each {{n}} of the template (positional variables)
+  if s#>'{whatsapp,templates}' is not null and jsonb_typeof(s#>'{whatsapp,templates}') not in ('object','null') then raise exception 'WhatsApp template settings are malformed'; end if;
+  foreach k in array array['lesson_reminder','invoice','overdue','receipt','absence','staff_alert'] loop
+    v := s #> array['whatsapp','templates',k];
+    if v is not null and jsonb_typeof(v) <> 'null' then
+      if jsonb_typeof(v) <> 'object' then raise exception 'WhatsApp template settings are malformed'; end if;
+      tp := v->>'name';
+      if tp is not null and tp !~ '^[a-z0-9_]{0,80}$' then raise exception 'A WhatsApp template name uses only small letters, numbers and underscores'; end if;
+      tp := v->>'language';
+      if tp is not null and tp !~ '^([a-z]{2}(_[A-Z]{2})?)?$' then raise exception 'A WhatsApp template language looks like en or en_GB'; end if;
+      if v->'vars' is not null and jsonb_typeof(v->'vars') <> 'null' then
+        if jsonb_typeof(v->'vars') <> 'array' or jsonb_array_length(v->'vars') > 8 then raise exception 'A WhatsApp template can fill 0-8 fields'; end if;
+        if exists (select 1 from jsonb_array_elements(v->'vars') e where jsonb_typeof(e) <> 'string' or not ((e#>>'{}') = any (public.wa_allowed_fields(k)))) then
+          raise exception 'WhatsApp wording can only use these fields for %: %', replace(k, '_', ' '), array_to_string(public.wa_allowed_fields(k), ' '); end if;
+      end if;
+    end if;
+  end loop;
+  if coalesce((s#>>'{whatsapp,enabled}')::boolean, false) and (coalesce(s#>>'{whatsapp,invoice,mode}', 'off') <> 'off' or coalesce((s#>>'{whatsapp,overdue,enabled}')::boolean, false))
+     and coalesce((s#>>'{invoicing,delivery,share_link}')::boolean, true) = false then
+    raise exception 'WhatsApp invoice messages need the shareable invoice link switched on'; end if;
   -- T6.5 (a tutor changes or stops their own weekly slot from a day; tutors tapping to contact parents). Every key is optional; a key that is present must be right.
   -- assets/js/org-settings.js has the labels and defaults (tests/org-settings.test.js compares the values with this). Read as of TODAY.
   if s#>'{tutor_edit}' is not null and jsonb_typeof(s#>'{tutor_edit}') not in ('object','null') then raise exception 'Tutor weekly-slot settings are malformed'; end if;
