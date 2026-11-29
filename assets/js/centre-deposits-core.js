@@ -113,9 +113,20 @@
     return CM.errorText(err);
   }
   function isMissing(err) { return CM.isMissing(err); }
+  // B10-FIX F7: the "you can't open Deposits" card. acc = centre_money_access(org) (or null if unknown). Someone who already holds Issue invoices is never told to ask for it:
+  // they can use the tab only when the centre lets invoice staff start deposit refunds, so the one thing missing is the owner's rule.
+  function notAllowedText(acc) {
+    if (acc && acc.issue_invoices && !acc.deposit_refund_start && !acc.record_payments && !acc.view_revenue) return "Only the centre owner can start deposit refunds at this centre.";
+    var need = [];
+    if (!acc || !acc.record_payments) need.push("“Record payments”");
+    if (!acc || !acc.view_revenue) need.push("“View revenue”");
+    if (!acc || !acc.issue_invoices) need.push("“Issue invoices”");
+    var list = need.length > 1 ? need.slice(0, -1).join(", ") + " or " + need[need.length - 1] : need[0];
+    return "Ask the centre owner to give you the " + (list || "“Record payments”") + " permission" + (acc && acc.issue_invoices ? "." : " (invoice staff can use this tab when the centre lets them start deposit refunds).");
+  }
 
   return { stateChip: stateChip, basisText: basisText, previewLine: previewLine, rowSub: rowSub, rowAmount: rowAmount, summaryLine: summaryLine, shortLine: shortLine,
            emptyText: emptyText, searchRows: searchRows, kindLabel: kindLabel, entryAmount: entryAmount, entryLine: entryLine, canWaive: canWaive, waiveQuestion: waiveQuestion,
            checkOpening: checkOpening, openingText: openingText, waivedText: waivedText, runDepositNote: runDepositNote, whyLine: whyLine, runDepositTotal: runDepositTotal,
-           errorText: errorText, isMissing: isMissing };
+           errorText: errorText, isMissing: isMissing, notAllowedText: notAllowedText };
 });

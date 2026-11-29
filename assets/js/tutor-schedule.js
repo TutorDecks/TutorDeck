@@ -107,8 +107,9 @@
           esc(TC.dateLabel(d.date, today) + (n ? ", " + n + " lesson" + (n === 1 ? "" : "s") : "") + (d.holidays.length ? ", holiday" : "")) + '"><span>' + WD1[di] + '</span><b>' + Number(d.date.slice(8)) + '</b><span class="sc-dots">' + dots + '</span></button>';
       }).join("") + '</div>';
       if (one.holidays.length) html += '<div class="sc-holband">' + esc(one.holidays.join(", ")) + ' · holiday</div>';
-      html += '<div class="sc-cbody"><div class="sc-hours" style="' + style + '">' + gutter + '</div><div class="sc-cols" style="' + style + '">' + colHtml(one, bd, today) + '</div></div>';
+      // B10-FIX F6: the empty-day line sits ABOVE the hour grid (it used to follow it, down where the round buttons float on a phone)
       if (!one.lessons.length) html += '<div class="sc-none">No lessons on ' + esc(TC.dateLabel(one.date, today)) + '. Swipe or tap another day.</div>';
+      html += '<div class="sc-cbody"><div class="sc-hours" style="' + style + '">' + gutter + '</div><div class="sc-cols" style="' + style + '">' + colHtml(one, bd, today) + '</div></div>';
     } else {
       html += '<div class="sc-chead"><div class="sc-gut"></div>' + days.map(function (d, di) {
         return '<div class="sc-dh' + (d.date === today ? " today" : "") + (d.holidays.length ? " hol" : "") + '">' + WD3[di] + '<b>' + Number(d.date.slice(8)) + '</b>' +

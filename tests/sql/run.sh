@@ -224,7 +224,17 @@ $P -f db/migration_ux2_export_down.sql
 if [ "$FDEFS_BEFORE_UX2" != "$(fdefs)" ]; then echo "FAIL: undoing ux2_export did not put the catalogue back exactly"; exit 1; fi
 echo "PASS undoing ux2_export puts every function back exactly"
 $P -f db/migration_ux2_export.sql                           # and again: the shipped state
+FDEFS_BEFORE_B10=$(fdefs)
+$P -f db/migration_b10_fix.sql                              # B10-FIX F1 (LAST link): stmt_queue gives every suggested invoice its family, so Statements asks "Which family paid?"
+$P -f db/migration_b10_fix.sql                              # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b10_fix_test.sql
+$P -f db/migration_b10_fix_down.sql
+if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did not put stmt_queue back exactly"; exit 1; fi
+echo "PASS undoing b10_fix puts stmt_queue back exactly"
+$P -f db/migration_b10_fix_down.sql                         # safe to run twice
+$P -f db/migration_b10_fix.sql                              # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql
 $P -f db/migration_b9_fix_down.sql
 $P -f db/migration_b9_set_down.sql

@@ -31,6 +31,8 @@
   function draw(res) {
     last = res; canEdit = !!res.can_edit;
     $("sl-bar").hidden = !canEdit;
+    // B10-FIX F3: limit 0 (the centre switched adding past lessons off) = no "Add past lessons" button here either, not only on the Lessons screen
+    if ($("sl-past") && window.CentrePastLessons && window.CentrePastLessons.enabled && orgId) window.CentrePastLessons.enabled(orgId).then(function (on) { var sp = $("sl-past"); if (sp) sp.hidden = !on; });
     var sel = $("sl-tutor"), keep = state.tutor;
     sel.innerHTML = '<option value="">All tutors</option>' + (res.tutors || []).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join("");
     sel.value = keep; if (sel.value !== keep) { state.tutor = ""; sel.value = ""; }
