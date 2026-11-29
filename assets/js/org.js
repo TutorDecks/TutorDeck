@@ -366,12 +366,12 @@
       $("og-save").disabled = true;
       var ok = await saveSettings(eff);
       $("og-save").disabled = false;
-      if (ok) { $("og-msg").textContent = eff === todayISO() ? "Saved ✓" : pl.length > 1 ? "Saved ✓ — billing changes apply from " + prettyDate(eff) + " (next billing cycle), the rest today" : "Saved ✓ — applies from " + prettyDate(eff) + " (next billing cycle)"; $("og-msg").className = "msg ok"; }
+      if (ok) { $("og-msg").textContent = eff === todayISO() ? "Saved ✓" : pl.length > 1 ? "Saved ✓ — billing changes apply from " + prettyDate(eff) + " (next billing cycle), the rest today" : "Saved ✓ — applies to invoices created from " + prettyDate(eff) + " (next billing cycle). " + S.APPLIES_NOTE; $("og-msg").className = "msg ok"; }
     };
     if ($("og-launch")) $("og-launch").onclick = async function () {
       var e = S.validate(st.draft);
       if (e.length) { $("og-msg").textContent = e.join(" "); $("og-msg").className = "msg err"; return; }
-      if (!(await TL.confirm({ title: "Launch " + st.org.trading_name + "?", message: "Your settings go live today. You can still change them later in Settings; billing changes then apply from the next cycle.", confirmText: "Launch" }))) return;
+      if (!(await TL.confirm({ title: "Launch " + st.org.trading_name + "?", message: "Your settings go live today. You can still change them later in Settings; billing changes then apply from the next cycle. " + S.APPLIES_NOTE, confirmText: "Launch" }))) return;
       if (!(await saveSettings(todayISO()))) return;
       var r = await sb().from("organisations").update({ status: "active", setup_step: 10 }).eq("id", st.org.id).select("*").single();
       if (r.error) { $("og-msg").textContent = r.error.message; $("og-msg").className = "msg err"; return; }

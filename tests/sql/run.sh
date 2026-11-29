@@ -198,6 +198,16 @@ $P -f db/migration_b8_fix.sql                               # B8-FIX (F4 deposit
 $P -f db/migration_b8_fix.sql                               # safe to run twice
 psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b8_fix_credits_test.sql
 psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b8_fix_deposits_test.sql
+FDEFS_BEFORE_B9=$(fdefs)
+$P -f db/migration_b9_set.sql                               # B9-SET (owner 2026-11-29): the invoice run reads the settings in force TODAY, the day the draft is created
+$P -f db/migration_b9_set.sql                               # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b9_set_test.sql
+$P -f db/migration_b9_set_down.sql
+if [ "$FDEFS_BEFORE_B9" != "$(fdefs)" ]; then echo "FAIL: undoing b9_set did not put every function back exactly"; exit 1; fi
+echo "PASS undoing b9_set puts every function back exactly"
+$P -f db/migration_b9_set_down.sql                          # safe to run twice
+$P -f db/migration_b9_set.sql                               # and again, so b8's undo below also proves b9 sits on top of it
+$P -f db/migration_b9_set_down.sql
 $P -f db/migration_b8_fix_down.sql
 if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b8_fix did not put every function back exactly"; exit 1; fi
 echo "PASS undoing b8_fix puts every function back exactly"

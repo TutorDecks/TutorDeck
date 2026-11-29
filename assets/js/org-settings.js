@@ -481,6 +481,9 @@
 
   // Billing, invoicing, payments and pay changes apply from the next billing cycle (1st of next month);
   // everything else applies today. Issued invoices are never rewritten either way.
+  // B9-SET (owner, 2026-11-29): the invoice run reads the settings in force on the day a draft is CREATED (never those of the invoice month's 1st);
+  // db/migration_b9_set.sql. tests/org-settings.test.js checks this sentence and the migration agree.
+  var APPLIES_NOTE = "Billing and invoicing settings apply to every invoice created from the day they start. Invoices already issued never change, and each lesson keeps the price it was marked with.";
   var CYCLE_SECTIONS = ["billing", "invoicing", "payments", "tutor_pay"];
   // Exception: who may see their own pay is a process rule, read as of TODAY by the database (tutor_my_pay_*), so it takes effect at once.
   function cycleView(sec, k) {
@@ -543,5 +546,5 @@
   }
 
   return { SCHEMA_VERSION: SCHEMA_VERSION, STAFF_PERMISSIONS: STAFF_PERMISSIONS, STEPS: STEPS, defaults: defaults, withDefaults: withDefaults,
-    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
+    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
 });

@@ -564,3 +564,30 @@ test("T4 S7b: changing who sees their own pay takes effect today (a process rule
   const d = JSON.parse(JSON.stringify(b)); d.tutor_pay.payable_when = "taught";
   assert.equal(S.effectiveFrom(a, d, "2026-11-26"), "2026-12-01", "both changed: the money change still waits");
 });
+
+test("B9-SET: the invoice run reads the settings in force TODAY (the day the draft is created); the wizard says so and the migration agrees (owner 2026-11-29)", () => {
+  assert.match(S.APPLIES_NOTE, /every invoice created from the day they start/);
+  assert.match(S.APPLIES_NOTE, /already issued never change/);
+  assert.match(S.APPLIES_NOTE, /keeps the price it was marked with/);
+  const B9 = fs.readFileSync(require.resolve("../db/migration_b9_set.sql"), "utf8");
+  const code = B9.split("\n").filter((l) => !/^\s*--/.test(l)).join("\n");
+  // the three functions of the invoice run read today first, the 1st only as the fallback
+  for (const fn of ["centre_invoice_run_rows", "centre_invoice_run_preview", "centre_invoice_run_create_drafts"]) assert.match(code, new RegExp("function public\\." + fn + "\\("), fn + " is replaced");
+  assert.equal((code.match(/coalesce\(org_settings_on\(p_org, p_today\), org_settings_on\(p_org, ms\)\)/g) || []).length, 1, "rows: today first");
+  assert.equal((code.match(/coalesce\(org_settings_on\(p_org, today\), org_settings_on\(p_org, ms\)\)/g) || []).length, 2, "preview and create drafts: today first");
+  assert.doesNotMatch(code, /org_settings_on\(p_org, ms\), org_settings_on\(p_org, (today|p_today)\)/, "no read starts from the month's 1st any more");
+  assert.equal((B9.match(/B9-SET/g) || []).length >= 4, true, "every replaced function carries the marker the DEV pack checks");
+  // the undo hands the old functions back (the 1st first)
+  const D = fs.readFileSync(require.resolve("../db/migration_b9_set_down.sql"), "utf8");
+  assert.doesNotMatch(D, /B9-SET/);
+  assert.equal((D.match(/org_settings_on\(p_org, ms\), org_settings_on\(p_org, (today|p_today)\)/g) || []).length, 3);
+  // what stays on its own date: late fees read the settings of the invoice's due date; deposits (B5-FIX) already read today
+  const LF = fs.readFileSync(require.resolve("../db/migration_centre_late_fees.sql"), "utf8");
+  assert.match(LF, /org_settings_on\(p_org, inv\.due_date\)/);
+  // the save message and the Launch dialog show the sentence
+  const ORG = fs.readFileSync(require.resolve("../assets/js/org.js"), "utf8");
+  assert.equal((ORG.match(/S\.APPLIES_NOTE/g) || []).length, 2);
+  // the settings a run reads are exactly the ones the form saves in the billing / invoicing sections (a typo would make the wizard promise something the run ignores)
+  for (const p of ["billing.model", "invoicing.grouping", "invoicing.review_before_sending", "invoicing.due_days", "billing.trials.charged", "billing.sibling_discount.type", "billing.one_off_fees.registration_cents", "billing.one_off_fees.materials_cents"])
+    assert.ok(S.get(S.defaults("centre"), p) !== undefined, p + " is a real centre setting");
+});
