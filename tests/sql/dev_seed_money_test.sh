@@ -2,10 +2,11 @@
 # T47: the richer DEV demo seed (db/seed_dev_demo_money.sql) on a THROWAWAY database, so it cannot rot.
 #   chain (all migrations + demo seed) -> money seed -> post-check line -> second run changes nothing -> the app's own functions work on the data ->
 #   refusals (no centre / a real login in the centre / a Stripe subscription) write nothing -> undo restores the starting counts -> seed again.
-# Needs the scratch cluster of tests/sql/run.sh (port 54329). Between 16:00 and 24:00 UTC run it as PGTZ=Asia/Singapore (like run.sh).
+# Needs the scratch cluster of tests/sql/run.sh (port 54329). PGTZ defaults to Asia/Singapore here (like run.sh).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PGHOST="${PGHOST:-/var/lib/postgresql}" PGPORT="${PGPORT:-54329}" PGUSER="${PGUSER:-postgres}"
+export PGTZ="${PGTZ:-Asia/Singapore}"   # the centre time zone: current_date / now() must agree with the invoice guard (UTC runners are a day behind Singapore 16:00-24:00 UTC)
 DB=td_seed_test; OWNER=00000000-0000-0000-0000-00000000d101; BILL=00000000-0000-0000-0000-00000000d108; CASH=00000000-0000-0000-0000-00000000d109
 T1=00000000-0000-0000-0000-00000000d102
 pass() { echo "PASS $1"; }
