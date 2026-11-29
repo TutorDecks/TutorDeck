@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>People · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=366">
+<link rel="stylesheet" href="assets/css/app.css?v=367">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .pp-wrap{max-width:720px;display:flex;flex-direction:column;gap:14px}
@@ -26,13 +26,21 @@
   .pp-badge.invited{background:#FEF8EE;color:var(--warn);box-shadow:inset 0 0 0 1px #F0DDBF}
   .pp-badge.off{background:var(--bg);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
   .pp-inv{font-size:13px;color:var(--muted)}
+  .pp-badge.leaving,.pp-badge.asked{background:#FEF8EE;color:var(--warn);box-shadow:inset 0 0 0 1px #F0DDBF}
+  .pp-badge.left{background:var(--bg);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+  .pp-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .pp-act{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .pp-act:hover{border-color:var(--muted)}
+  .pp-needs{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+  .pp-needs p{margin:0;font-size:14px;line-height:1.5}
+  .pp-needs .btn{align-self:flex-start;min-height:44px}
   .pp-link{display:flex;flex-direction:column;gap:6px;padding:16px}
   .pp-link p{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
   .pp-link .btn{align-self:flex-start;min-height:44px}
   .pp-note{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
   .pp-empty{padding:22px 16px;text-align:center}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=366">
+<link rel="stylesheet" href="assets/css/dark.css?v=367">
 </head>
 <body>
 <div id="view">
@@ -40,14 +48,16 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=366"></script>
-<script src="assets/js/supabase.js?v=366"></script>
-<script src="assets/js/menus.js?v=366"></script>
-<script src="assets/js/org-current.js?v=366"></script>
-<script src="assets/js/org-scope.js?v=366"></script>
-<script src="assets/js/app.js?v=366"></script>
-<script src="assets/js/invite-status.js?v=366"></script>
-<script src="assets/js/centre-people-core.js?v=366"></script>
-<script src="assets/js/centre-people.js?v=366"></script>
+<script src="assets/js/config.js?v=367"></script>
+<script src="assets/js/supabase.js?v=367"></script>
+<script src="assets/js/menus.js?v=367"></script>
+<script src="assets/js/org-current.js?v=367"></script>
+<script src="assets/js/org-scope.js?v=367"></script>
+<script src="assets/js/app.js?v=367"></script>
+<script src="assets/js/invite-status.js?v=367"></script>
+<script src="assets/js/centre-people-core.js?v=367"></script>
+<script src="assets/js/leave-centre-core.js?v=367"></script>
+<script src="assets/js/leave-centre.js?v=367"></script>
+<script src="assets/js/centre-people.js?v=367"></script>
 </body>
 </html>

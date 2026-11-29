@@ -1,5 +1,5 @@
-/* v366 */
-/* v366 */
+/* v367 */
+/* v367 */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 /* =====================================================================
    TutorDeck — house style (v150)
@@ -1020,3 +1020,32 @@ html.is-offline .btn-primary,html.is-offline .btn-gold,html.is-offline .cp-btn.p
   .pl-head{border-radius:20px 20px 0 0;padding:10px 18px 12px}
 }
 .td-dlg-err{color:var(--owed);font-size:13.5px;font-weight:700;line-height:1.4;margin:-10px 0 14px}
+
+/* T24c.5: a tutor leaves a centre (People tab dialog, "Needs a tutor" card on the Timetable, the tutor's own card, "Pay at a centre I left") */
+.lv-body{display:flex;flex-direction:column;gap:12px;text-align:left}
+.lv-body [hidden]{display:none}
+.td-dlg-box:has(.lv-body){max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
+.lv-field{display:flex;flex-direction:column;gap:5px}
+.lv-field label,.lv-check{font-size:13.5px;font-weight:700;color:var(--ink)}
+.lv-field input{width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:16px;background:var(--paper);color:var(--ink);min-height:44px}
+.lv-field input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,118,110,.18)}
+.lv-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.lv-lines li{padding-left:12px;border-left:3px solid var(--line)}
+.lv-lines li.lv-warn{border-left-color:var(--warn);color:var(--ink)}
+.lv-lines li.lv-bad{border-left-color:var(--owed);color:var(--owed);font-weight:700}
+.lv-check{display:flex;align-items:flex-start;gap:9px;line-height:1.4;font-weight:600}
+.lv-check input{margin-top:3px;width:18px;height:18px;flex:none}
+.lv-hint{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.lv-miss{margin:0;font-size:13px;color:var(--owed);min-height:1.2em}
+.lv-needs{display:flex;flex-direction:column;gap:8px;padding:14px 16px;margin:0 0 12px;border-left:4px solid var(--warn)}
+.lv-needs h2{font-size:16px;font-weight:800;margin:0}
+.lv-needs p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.5}
+.lv-needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lv-needs li a{display:flex;flex-direction:column;gap:1px;padding:9px 0;min-height:44px;box-sizing:border-box;border-top:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px;font-weight:600}
+.lv-needs li:first-child a{border-top:0}
+.lv-needs li small{font-size:12.5px;font-weight:500;color:var(--muted)}
+.lv-needs .lv-more{font-size:13px}
+.lv-needs .btn{align-self:flex-start;min-height:44px}
+.lv-t{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding-top:10px}
+.lv-t p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
+.lv-t .btn{min-height:44px}

@@ -233,7 +233,17 @@ if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did n
 echo "PASS undoing b10_fix puts stmt_queue back exactly"
 $P -f db/migration_b10_fix_down.sql                         # safe to run twice
 $P -f db/migration_b10_fix.sql                              # and again: the shipped state
+FDEFS_BEFORE_LV=$(fdefs)
+$P -f db/migration_leave_centre.sql                         # T24c.5 (LAST link): a tutor leaves a centre; replaces org_validate_settings(jsonb), org_invite and org_export_catalog (cumulative copies)
+$P -f db/migration_leave_centre.sql                         # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/leave_centre_test.sql
+$P -f db/migration_leave_centre_down.sql
+if [ "$FDEFS_BEFORE_LV" != "$(fdefs)" ]; then echo "FAIL: undoing leave_centre did not put every function back exactly"; exit 1; fi
+echo "PASS undoing leave_centre puts every function back exactly"
+$P -f db/migration_leave_centre_down.sql                    # safe to run twice
+$P -f db/migration_leave_centre.sql                         # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_leave_centre_down.sql
 $P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql
 $P -f db/migration_b9_fix_down.sql

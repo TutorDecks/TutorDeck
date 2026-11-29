@@ -154,6 +154,11 @@
     var orgs = {}; rows.forEach(function (l) { byId[l.lesson_id] = l; orgs[l.org_id] = 1; });
     manyOrgs = Object.keys(orgs).length > 1;
     render();
+    // T24c.5: a tutor whose membership has ENDED (they left the centre) can still carry a remembered "tutor-only" menu for up to 12 hours: with no lessons at all,
+    // check again once; if they are no longer a centre tutor anywhere, send them to their own Home. A tutor with a quiet week is simply confirmed again.
+    if (!rows.length && TL.roleMode && TL.roleMode() === "tutor-only" && TL.store) {
+      try { TL.store.remove("role"); TL.detectRole().then(function (m) { if (m === "solo") location.replace("home"); }); } catch (e) {}
+    }
   }
 
   function init() {

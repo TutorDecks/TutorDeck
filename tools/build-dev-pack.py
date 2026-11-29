@@ -22,7 +22,7 @@ BUNDLE4 = ["staff_home", "staff_students", "staff_attendance", "staff_charges", 
            "centre_billing_start", "tutor_profile", "tutor_payout", "payout_permission"]
 BUNDLE5 = ["reassign_link", "payment_fix", "centre_deposits", "centre_refunds", "centre_late_fees", "centre_credit_undo", "slot_changes", "tutor_moves"]
 ON_DEV = STANDARD + BUNDLE4 + BUNDLE5
-LATER = {"b8_fix", "b9_set", "ux2_export", "b9_fix", "b10_fix"}   # held back: bundle 8/9 migrations are applied to DEV by their own packs (b8, b9, b10), not in bundle 7
+LATER = {"b8_fix", "b9_set", "ux2_export", "b9_fix", "b10_fix", "leave_centre"}   # held back: bundle 8/9 migrations are applied to DEV by their own packs (b8, b9, b10), not in bundle 7
 
 # which branch each file came from (for the headers only)
 BRANCH = {

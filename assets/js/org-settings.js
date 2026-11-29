@@ -291,7 +291,13 @@
       { path: "lessons.auto_assign_tutors", keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], label: "A weekly slot with a tutor also adds that tutor to the student's assigned tutors", type: "toggle",
         help: "Only ever adds: nobody is taken off. Switch it off to choose assigned tutors by hand on the student's page." },
       { path: "lessons.tutors_see_parent_contact", keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], label: "Tutors can see parents' contact details", type: "toggle",
-        help: "Tutors always see student names and levels." }
+        help: "Tutors always see student names and levels." },
+      // T24c.5 (a tutor leaves a centre): what the centre asks of someone ending a tutor's membership. Read as of today; db/migration_leave_centre.sql checks both.
+      { path: "tutors.leave_min_notice_days", keywords: ["notice period", "resign", "quit", "tutor leaves", "last day", "leaving"], label: "Notice a tutor should give before leaving (days, 0-365; 0 = none asked)", type: "number",
+        help: "Whoever ends a tutor's membership sees this. A shorter notice is still possible, but they must type why." },
+      { path: "tutors.leave_requires_pay_settled", keywords: ["tutor leaves", "final pay", "owed pay", "unpaid", "leaving", "end membership"], label: "Ending a tutor's membership while their pay is not settled", type: "select", options: [
+        o("warn", "Warn me, then let me go ahead"), o("block", "Don't allow it until their pay is settled")],
+        help: "Nothing is ever paid or deleted automatically either way. Their past lessons and pay history stay at the centre." }
     ]},
     { id: "tutor_pay", n: 8, title: "Tutor pay", fields: [
       { path: "tutor_pay.mode", keywords: ["salary", "wages", "payroll", "commission", "pay run", "payslip", "report"], label: "Tutor pay", type: "select", options: [o("off", "Off"), o("report", "Lessons-taught report only"), o("full", "Full pay calculation")] },
@@ -355,6 +361,7 @@
       lessons: { class_type: "both", timetable_editing: "admin_only", tutors_edit: { postpone: true, cancel: false, weekly_slots: false, generate: false, one_off: false, link: false },
         min_notice_hours: 24, max_changes_per_month: 0, request_expiry_days: 14, notify_family: "list_for_admin", attendance_by: "tutor", attendance_window_days: 14, backfill_allowed_days: 31, cancellations_marked_by: "admin", compensation_entered_by: "admin", trials_flagged_by: "admin", remarks: { required: false, deadline_hours: 24, visibility: "admin_only" },
         missed_remarks_reminders: true, replacement_tutors: true, auto_assign_tutors: true, tutors_see_parent_contact: false },
+      tutors: { leave_min_notice_days: 0, leave_requires_pay_settled: "warn" },
       tutor_pay: { mode: "report", payable_when: "parent_paid", rate_model: "per_hour", percent_base: "billed_after_discounts", part_payments: "after_full", cancelled_lessons: "pay_if_charged", group_count: "attended", adjustments: true,
         cycle: { cutoff_day: 31, pay_day: 7 }, payout_method: "manual_list", tutors_see_own_pay: "per_lesson_and_total" },
       data: {}
@@ -440,6 +447,8 @@
     }
     var rx = s.lessons.request_expiry_days; if (rx != null && !(Number.isSafeInteger(rx) && rx >= 1 && rx <= 90)) e.push("A request must wait 1–90 days for an answer.");
     var bd = s.lessons.backfill_allowed_days; if (bd != null && !(Number.isSafeInteger(bd) && bd >= 0 && bd <= 366)) e.push("Days staff may add past lessons must be 0–366 (0 = off).");
+    var ln = s.tutors && s.tutors.leave_min_notice_days; if (ln != null && !(Number.isSafeInteger(ln) && ln >= 0 && ln <= 365)) e.push("Notice for a tutor leaving must be 0–365 days.");
+    var lp = s.tutors && s.tutors.leave_requires_pay_settled; if (lp != null && lp !== "warn" && lp !== "block") e.push("Choose what happens when a tutor leaves with pay unsettled.");
     var aw = s.lessons.attendance_window_days; if (aw != null && !(Number.isSafeInteger(aw) && aw >= 1 && aw <= 60)) e.push("Attendance window must be 1–60 days.");
     var gd = s.invoicing.generate.day; if (!(gd >= 1 && gd <= 28)) e.push("Invoice day must be 1–28 (so it exists in every month).");
     var cd = s.tutor_pay.cycle; if (!(cd.cutoff_day >= 1 && cd.cutoff_day <= 31) || !(cd.pay_day >= 1 && cd.pay_day <= 31)) e.push("Pay days must be 1–31.");
