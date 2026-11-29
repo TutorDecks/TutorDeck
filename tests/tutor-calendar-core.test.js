@@ -70,3 +70,67 @@ test("overlay toggle: only for a both-role tutor on their solo calendar", () => 
   assert.strictEqual(T.overlayAvailable("tutor-only", solo), false);
   assert.strictEqual(T.overlayAvailable("both", centre), false);
 });
+
+// ---------------------------------------------------------------- UX2: clashes and the month grid
+const C = (id, date, a, b, extra) => T.overlayBlock(Object.assign({ lesson_id: id, lesson_date: date, start_time: a + ":00", end_time: b + ":00", student_name: "C" + id, org_name: "Bright Centre", subject: "Maths" }, extra || {}));
+const solo = (date, a, b) => ({ dateISO: date, startMin: T.toMin(a), endMin: T.toMin(b) });
+test("overlaps: touching ends do not clash, a shared minute does", () => {
+  assert.strictEqual(T.overlaps(960, 1020, 1020, 1080), false, "16:00-17:00 then 17:00-18:00");
+  assert.strictEqual(T.overlaps(960, 1021, 1020, 1080), true);
+  assert.strictEqual(T.overlaps(960, 1200, 1000, 1010), true, "one inside the other");
+});
+test("span writes a time range the way people say it", () => {
+  assert.strictEqual(T.span(960, 1020), "4:00–5:00pm");
+  assert.strictEqual(T.span(690, 750), "11:30am–12:30pm");
+  assert.strictEqual(T.span(540, 600), "9:00–10:00am");
+  assert.strictEqual(T.span(0, 60), "12:00–1:00am");
+});
+test("a solo lesson clashes with a centre lesson only on the same day, overlapping, and not cancelled", () => {
+  const centre = [C(1, "2026-11-24", "16:00", "17:00"), C(2, "2026-11-24", "18:00", "19:00", { status: "cancelled" }), C(3, "2026-11-25", "16:00", "17:00")];
+  assert.deepStrictEqual(T.centreClashesFor(solo("2026-11-24", "16:30", "17:30"), centre).map((c) => c.lessonId), [1]);
+  assert.deepStrictEqual(T.centreClashesFor(solo("2026-11-24", "17:00", "18:00"), centre), [], "touching is not a clash");
+  assert.deepStrictEqual(T.centreClashesFor(solo("2026-11-24", "18:30", "18:45"), centre), [], "the overlapping centre lesson is cancelled");
+  assert.deepStrictEqual(T.centreClashesFor(solo("2026-11-26", "16:00", "17:00"), centre), [], "another day");
+  assert.deepStrictEqual(T.centreClashesFor(null, centre), []);
+});
+test("the warning on a solo block names the time and the centre", () => {
+  const c = [C(1, "2026-11-24", "16:00", "17:00")];
+  assert.strictEqual(T.clashWithCentre(T.centreClashesFor(solo("2026-11-24", "16:30", "17:30"), c)), "Clashes with a centre lesson 4:00–5:00pm at Bright Centre");
+  const two = [C(1, "2026-11-24", "16:00", "17:00"), C(2, "2026-11-24", "17:00", "18:00")];
+  assert.strictEqual(T.clashWithCentre(T.centreClashesFor(solo("2026-11-24", "16:30", "17:30"), two)), "Clashes with 2 centre lessons, the first 4:00–5:00pm at Bright Centre");
+  assert.strictEqual(T.clashWithCentre([]), "");
+});
+test("personalSlot keeps only date and time: no student, no money; cancelled lessons are dropped", () => {
+  const p = T.personalSlot({ lesson_date: "2026-11-24", start_time: "16:30:00", end_time: "17:30:00", status: "done", student_id: "x", amount: 90, rate: 45, paid: true, student_name: "Secret" });
+  assert.deepStrictEqual(p, { dateISO: "2026-11-24", startMin: 990, endMin: 1050 });
+  assert.strictEqual(JSON.stringify(p).match(/Secret|paid|student|amount|rate/), null);
+  assert.strictEqual(T.personalSlot({ lesson_date: "2026-11-24", start_time: "16:30", end_time: "17:30", status: "cancelled" }), null);
+  assert.strictEqual(T.personalSlot({ lesson_date: "2026-11-24", start_time: "16:30", end_time: "16:30" }).endMin, 990 + 60, "no end time: an hour");
+});
+test("a centre-schedule lesson clashes with a personal lesson; the words never name the solo student", () => {
+  const mine = [T.personalSlot({ lesson_date: "2026-11-24", start_time: "16:30", end_time: "17:30", status: "done" })];
+  assert.strictEqual(T.clashesPersonal(L(1, "2026-11-24", "16:00", "17:00"), mine), true);
+  assert.strictEqual(T.clashesPersonal(L(1, "2026-11-24", "17:30", "18:30"), mine), false);
+  assert.strictEqual(T.clashesPersonal(L(1, "2026-11-24", "16:00", "17:00", { cancelled: true }), mine), false, "a cancelled centre lesson never clashes");
+  assert.strictEqual(T.clashesPersonal(L(1, "2026-11-25", "16:00", "17:00"), mine), false);
+  assert.strictEqual(T.clashesPersonal(L(1, "2026-11-24", "16:00", "17:00"), []), false);
+  assert.match(T.PERSONAL_CLASH, /personal lesson/); assert.doesNotMatch(T.PERSONAL_CLASH, /\d/);
+});
+test("months: ranges are whole Monday-Sunday weeks, titles and stepping", () => {
+  assert.deepStrictEqual(T.monthRange("2026-11-15"), { from: "2026-10-26", to: "2026-12-06", weeks: 6 });
+  assert.deepStrictEqual(T.monthRange("2026-02-01"), { from: "2026-01-26", to: "2026-03-01", weeks: 5 });
+  assert.strictEqual(T.monthRange("2027-02-10").weeks, 4, "Feb 2027 starts on a Monday and has 28 days");
+  assert.strictEqual(T.addMonths("2026-12-01", 1), "2027-01-01"); assert.strictEqual(T.addMonths("2026-01-01", -1), "2025-12-01");
+  assert.strictEqual(T.monthTitle("2026-11-01"), "November 2026"); assert.strictEqual(T.monthStart("2026-11-29"), "2026-11-01");
+});
+test("monthGrid: counts lessons per day (cancelled not counted), marks days outside the month, holidays and clashes", () => {
+  const data = { lessons: [L(1, "2026-11-24", "16:00", "17:00"), L(2, "2026-11-24", "17:00", "18:00", { cancelled: true }), L(3, "2026-11-24", "19:00", "20:00"), L(4, "2026-12-01", "16:00", "17:00")], holidays: [{ name: "Deepavali", starts_on: "2026-11-08", ends_on: "2026-11-08" }] };
+  const mine = [{ dateISO: "2026-11-24", startMin: 16 * 60 + 30, endMin: 17 * 60 }];
+  const g = T.monthGrid(data, "2026-11-10", mine), days = [].concat.apply([], g.map((w) => w.days));
+  assert.strictEqual(g.length, 6); assert.ok(g.every((w) => w.days.length === 7));
+  const d24 = days.find((d) => d.date === "2026-11-24");
+  assert.deepStrictEqual([d24.count, d24.clash, d24.inMonth], [2, 1, true]);
+  assert.strictEqual(days.find((d) => d.date === "2026-12-01").inMonth, false, "the grid shows the next month's first days dimmed");
+  assert.strictEqual(days.find((d) => d.date === "2026-11-08").holidays[0], "Deepavali");
+  assert.strictEqual(days[0].date, "2026-10-26");
+});

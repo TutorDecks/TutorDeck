@@ -132,7 +132,7 @@
     return pending[key];
   }
   function fetchCentre(key){
-    if(!centreAvail||!centreOn||key in centreCache) return Promise.resolve();
+    if(!centreAvail||key in centreCache) return Promise.resolve();   // UX2: a both-role tutor's centre lessons are loaded even when the overlay is off, so a clash can still be warned about
     if(centrePending[key]) return centrePending[key];
     var p=key.split("-"), y=+p[0], m=+p[1]-1, first=iso(new Date(y,m,1)), last=iso(new Date(y,m+1,0));
     centrePending[key]=Promise.resolve(window.sb.rpc("tutor_my_lessons",{ p_from:first, p_to:last })).then(function(r){
@@ -140,8 +140,8 @@
     },function(){ centreCache[key]=[]; delete centrePending[key]; });
     return centrePending[key];
   }
-  function centreForRange(range){
-    if(!centreAvail||!centreOn) return [];
+  function centreForRange(range, forClash){
+    if(!centreAvail||(!centreOn&&!forClash)) return [];
     var s=iso(range.start), e=iso(range.end), out=[];
     monthsIn(range).forEach(function(k){ (centreCache[k]||[]).forEach(function(b){ if(b.dateISO>=s&&b.dateISO<=e) out.push(b); }); });
     return out;
@@ -214,7 +214,10 @@
           studentId:s.student_id, slotId:s.id, rate:s.rate, split:s.split||1, startHM:hhmm(s.start_time), endHM:hhmm(s.end_time) });
       });
     }
-    centreForRange(range).forEach(function(c){ var b=Object.assign({}, c); b.day=dayIdx(c.dateISO); b.state=c.cancelled?"cancel":"centre"; b.cstate="centre"; b.id=c.id; blocks.push(b); });   // read-only overlay (UX1)
+    // UX2: warn when an own lesson overlaps a centre lesson, whether or not the overlay is shown (times and the centre's name only: tutor_my_lessons has no money)
+    var cAll=centreForRange(range,true);
+    if(cAll.length) blocks.forEach(function(b){ if(b.kind!=="centre"&&b.state!=="cancel"){ var cc=TCAL.centreClashesFor(b,cAll); if(cc.length) b.centreClash=cc; } });
+    if(centreOn) centreForRange(range).forEach(function(c){ var b=Object.assign({}, c); b.day=dayIdx(c.dateISO); b.state=c.cancelled?"cancel":"centre"; b.cstate="centre"; b.id=c.id; blocks.push(b); });   // read-only overlay (UX1)
     // Client view hides the Paid/Unpaid switches, so ignore those two filters there (otherwise lessons vanish with no way back).
     var cv=document.body.classList.contains("client-view");
     return all ? blocks : blocks.filter(function(b){ return !hidden[b.state] || (cv && (b.state==="paid"||b.state==="unpaid")); });   // legend toggles (all=true ignores them)
@@ -263,13 +266,13 @@
   // ---- week (time-grid) ----
   function evHTML(b, top, height){
     var cls=["cal-ev","is-"+b.state]; if(b.kind==="centre") cls.push("is-centre");
-    if(b.clash) cls.push("is-clash");
+    if(b.clash) cls.push("is-clash"); else if(b.centreClash) cls.push("is-cclash");
     if(height<34) cls.push("tight");
     var w=100/b.lanes, left=b.lane*w;
     var style="top:"+top+"px;height:"+Math.max(height-2,15)+"px;left:calc("+left+"% + 2px);width:calc("+w+"% - 4px)";
     var sub=b.kind==="centre"?TCAL.overlayLabel(b):[b.subject,b.level].filter(Boolean).join(" · ");
     return '<div class="'+cls.join(" ")+'" style="'+style+'" data-ev="'+esc(String(b.id))+'">'+
-      '<span class="ce-t">'+hhmm2(b.startMin)+(b.clash?'<span class="ce-warn">⚠</span>':'')+'</span>'+
+      '<span class="ce-t">'+hhmm2(b.startMin)+(b.clash?'<span class="ce-warn">⚠</span>':(b.centreClash?'<span class="ce-cwarn" title="'+esc(TCAL.clashWithCentre(b.centreClash))+'">⚠</span>':''))+'</span>'+
       '<span class="ce-n">'+esc(b.name)+(b.adhoc?' ✦':'')+(b.postponed?' ↻':'')+'</span>'+
       (sub?'<span class="ce-s">'+esc(sub)+'</span>':'')+
       (b.location?'<span class="ce-loc">◍ '+esc(b.location)+'</span>':'')+'</div>';
@@ -354,8 +357,8 @@
 
   // ---- month (day-cell grid) ----
   function chipHTML(b){
-    var cls="cal-chip is-"+b.state+(b.kind==="centre"?" is-centre":"")+(b.clash?" is-clash":"");
-    return '<span class="'+cls+'" data-ev="'+esc(String(b.id))+'">'+(b.clash?'⚠ ':'')+hhmm2(b.startMin)+' '+esc(b.name)+'</span>';
+    var cls="cal-chip is-"+b.state+(b.kind==="centre"?" is-centre":"")+(b.clash?" is-clash":(b.centreClash?" is-cclash":""));
+    return '<span class="'+cls+'" data-ev="'+esc(String(b.id))+'"'+(b.centreClash?' title="'+esc(TCAL.clashWithCentre(b.centreClash))+'"':'')+'>'+(b.clash||b.centreClash?'⚠ ':'')+hhmm2(b.startMin)+' '+esc(b.name)+'</span>';
   }
   function renderMonth(range){
     // Spill-over days from the months either side show only logged lessons: their Not logged ones
@@ -409,11 +412,11 @@
       if(!rows.length) html+='<div class="ag-none">No lessons</div>';
       else html+='<div class="ag-list">'+rows.map(function(b){
         var sub=b.kind==="centre"?TCAL.overlayLabel(b):[b.subject,b.level,b.location].filter(Boolean).join(" · "), tag=b.kind==="centre"?(b.tag||""):(STATE_TAG[b.state]||"");
-        return '<button type="button" class="ag-row is-'+b.state+(b.kind==="centre"?' is-centre':'')+(b.clash?' is-clash':'')+'" data-ev="'+esc(String(b.id))+'">'+
+        return '<button type="button" class="ag-row is-'+b.state+(b.kind==="centre"?' is-centre':'')+(b.clash?' is-clash':(b.centreClash?' is-cclash':''))+'" data-ev="'+esc(String(b.id))+'">'+
           '<span class="ag-t"><b>'+hhmm2(b.startMin)+'</b><small>'+durLabel(b.endMin-b.startMin)+'</small></span>'+
           '<span class="ag-bar"></span>'+
           '<span class="ag-main"><span class="ag-n">'+esc(b.name)+(b.adhoc?' ✦':'')+(b.postponed?' ↻':'')+'</span>'+
-          (sub?'<span class="ag-s">'+esc(sub)+'</span>':'')+'</span>'+
+          (sub?'<span class="ag-s">'+esc(sub)+'</span>':'')+(b.centreClash?'<span class="ag-cw">⚠ '+esc(TCAL.clashWithCentre(b.centreClash))+'</span>':'')+'</span>'+
           (b.clash?'<span class="ag-tag clash">Clash</span>':(tag?'<span class="ag-tag">'+tag+'</span>':''))+'</button>';
       }).join("")+'</div>';
       html+='</section>';
@@ -566,6 +569,7 @@
       (b.location?'<div class="cp-row">◍ <b>'+esc(b.location)+'</b></div>':'')+
       (b.kind==="lesson"&&b.amount!=null&&!cv?'<div class="cp-row">'+(b.state==="cancel"?"Compensation":"Amount")+' <b>'+TL.sgd(b.amount)+'</b></div>':'')+
       (b.clash?'<div class="cp-row" style="color:var(--owed);font-weight:700">⚠ Overlaps another lesson</div>':'')+
+      (b.centreClash?'<div class="cp-row cp-cclash" style="color:var(--warn);font-weight:700">⚠ '+esc(TCAL.clashWithCentre(b.centreClash))+'</div>':'')+
       (cv&&(b.state==="paid"||b.state==="unpaid")?'':'<span class="cp-tag" style="background:'+label[1]+';color:'+label[2]+'">'+label[0]+'</span>')+
       (b.adhoc?' <span class="cp-tag" style="background:rgba(19,35,63,.10);color:var(--navy)">✦ One-off</span>':'')+
       (b.postponed?' <span class="cp-tag" style="background:rgba(180,83,9,.18);color:#92400E">Postponed</span>':'')+

@@ -712,7 +712,7 @@ window.TL = (function () {
                  "centre-people": ["People", "Tutors and staff at your centre"],
                  "centre-tutor-pay": ["Tutor pay", "Rates, pay list and lessons taught"],
                  org: /[?&]id=/.test(location.search) ? ["Centre settings", "Your tuition centre, set up your way"] : ["Your centres", "The centres you run or work at"],   // UX1: the title says what the menu entry says
-                 tutor: ["My lessons", "Your classes and attendance"],
+                 tutor: [(MN && MN.lessonsLabel) ? MN.lessonsLabel(roleMode()) : "My lessons", "Your classes and attendance"],   // UX2: "My centre lessons" for a login with its own students too
                  "tutor-schedule": ["Schedule", "Your week and weekly slots"],
                  "tutor-settings": ["Settings", "Your profile and password"],   // UX1: the menu says Settings, so does the page
                  mypay: ["Your pay", "What you have earned at your centre"],
@@ -721,7 +721,7 @@ window.TL = (function () {
                  materials: ["Teaching materials", "Your resource library"],
                  student: ["Student", "Profile"],
                  students: ["Students", "Your roster"] }[active] || ["", ""];
-    if (active === "org") { try { document.title = meta[0] + " · TutorDeck"; } catch (e) {} }
+    if (active === "org" || active === "tutor") { try { document.title = meta[0] + " · TutorDeck"; } catch (e) {} }
 
     if (!window.TL_CONFIGURED) {
       // Render the shell so the setup banner is visible, skip the auth call.

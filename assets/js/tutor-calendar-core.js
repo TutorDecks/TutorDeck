@@ -93,6 +93,70 @@
   // Should the toggle be offered at all? Only a "both" login, and only on their solo calendar (never a solo tutor with no centre, never inside a centre).
   function overlayAvailable(mode, org) { return mode === "both" && !!org && org.kind !== "centre"; }
 
+
+  // ---------- UX2: clashes between a both-role tutor's own (solo) lessons and their centre lessons ----------
+  // Pure time maths. A centre block is an overlayBlock() (from tutor_my_lessons: no money). A personal lesson is reduced to { dateISO, startMin, endMin } (see personalSlot):
+  // never a student, never a price, so the centre side can say "a personal lesson" and nothing more. Cancelled lessons never clash.
+  function overlaps(a0, a1, b0, b1) { return a0 < b1 && b0 < a1; }
+  function span(min0, min1) {   // "4:00-5:00pm", "11:30am-12:30pm"
+    function part(m, suffix) { var h = Math.floor(m / 60) % 24, mm = m % 60, h12 = h % 12 === 0 ? 12 : h % 12; return h12 + ":" + ("0" + mm).slice(-2) + (suffix ? (h < 12 ? "am" : "pm") : ""); }
+    var same = (Math.floor(min0 / 60) < 12) === (Math.floor(min1 / 60) < 12);
+    return part(min0, !same) + "\u2013" + part(min1, true);
+  }
+  // The centre lessons (overlay blocks) that overlap one solo block ({ dateISO, startMin, endMin }); earliest first.
+  function centreClashesFor(b, centre) {
+    if (!b || !b.dateISO) return [];
+    return (centre || []).filter(function (c) { return !c.cancelled && c.dateISO === b.dateISO && overlaps(b.startMin, b.endMin, c.startMin, c.endMin); })
+      .sort(function (x, y) { return x.startMin - y.startMin; });
+  }
+  // "Clashes with a centre lesson 4:00\u20135:00pm at <centre>" (one centre lesson); several: "Clashes with 2 centre lessons, the first 4:00\u20135:00pm at <centre>".
+  function clashWithCentre(list) {
+    if (!list || !list.length) return "";
+    var c = list[0], at = c.centre ? " at " + c.centre : "";
+    return list.length === 1 ? "Clashes with a centre lesson " + span(c.startMin, c.endMin) + at
+                              : "Clashes with " + list.length + " centre lessons, the first " + span(c.startMin, c.endMin) + at;
+  }
+  // A solo lesson row ({ lesson_date, start_time, end_time, status }) → the only facts the centre side may use. null when it is cancelled or has no time.
+  function personalSlot(r) {
+    if (!r || !r.lesson_date || !r.start_time || r.status === "cancelled") return null;
+    var a = toMin(r.start_time), b = toMin(r.end_time);
+    return { dateISO: r.lesson_date, startMin: a, endMin: b > a ? b : a + 60 };
+  }
+  // Does a centre-schedule lesson (a tutor_my_schedule row) overlap any of the person's own lessons? (cancelled: never)
+  function clashesPersonal(l, personal) {
+    if (!l || l.cancelled || l.status === "cancelled" || !l.start_time) return false;
+    var a = toMin(l.start_time), b = toMin(l.end_time); if (b <= a) b = a + 60;
+    return (personal || []).some(function (p) { return p && p.dateISO === l.lesson_date && overlaps(a, b, p.startMin, p.endMin); });
+  }
+  var PERSONAL_CLASH = "Clashes with a personal lesson";   // never says which student, never any money: the centre side only learns that one of the tutor's own lessons overlaps
+
+  // ---------- UX2: the month grid of the Schedule ----------
+  function monthStart(iso) { return iso.slice(0, 7) + "-01"; }
+  function addMonths(iso, n) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + n; return new Date(Date.UTC(y + Math.floor(m / 12), ((m % 12) + 12) % 12, 1)).toISOString().slice(0, 10); }
+  // The days the grid shows for the month of `first`: whole Monday-to-Sunday weeks, as many as the month needs (4 to 6).
+  function monthRange(first) {
+    var f = monthStart(first), from = weekStart(f), last = addDays(addMonths(f, 1), -1), to = addDays(weekStart(last), 6);
+    return { from: from, to: to, weeks: Math.round((new Date(to + "T00:00:00Z") - new Date(from + "T00:00:00Z")) / 864e5 + 1) / 7 };
+  }
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function monthTitle(first) { return MONTHS[+first.slice(5, 7) - 1] + " " + first.slice(0, 4); }
+  // [{ weekOf, days: [{ date, inMonth, count, lessons, holidays, clash }] }] for the month of `first` from tutor_my_schedule data.
+  // count = lessons that are not cancelled; clash = how many of them overlap a personal lesson (personal: personalSlot() list).
+  function monthGrid(data, first, personal) {
+    var f = monthStart(first), r = monthRange(f), weeks = [];
+    for (var w = 0; w < r.weeks; w++) {
+      var ws = addDays(r.from, 7 * w), wd = week(data, ws);
+      weeks.push({ weekOf: ws, days: wd.map(function (d) {
+        var live = d.lessons.filter(function (l) { return !l.cancelled; });
+        return { date: d.date, inMonth: d.date.slice(0, 7) === f.slice(0, 7), count: live.length, lessons: d.lessons, holidays: d.holidays,
+                 clash: live.filter(function (l) { return clashesPersonal(l, personal); }).length };
+      }) });
+    }
+    return weeks;
+  }
+
   return { addDays: addDays, toMin: toMin, hhmm: hhmm, weekDays: weekDays, weekStart: weekStart, state: state, chip: chip, layoutDay: layoutDay, bounds: bounds, week: week,
-           pickDay: pickDay, overlayBlock: overlayBlock, overlayLabel: overlayLabel, overlayAvailable: overlayAvailable };
+           pickDay: pickDay, overlayBlock: overlayBlock, overlayLabel: overlayLabel, overlayAvailable: overlayAvailable,
+           overlaps: overlaps, span: span, centreClashesFor: centreClashesFor, clashWithCentre: clashWithCentre, personalSlot: personalSlot, clashesPersonal: clashesPersonal,
+           PERSONAL_CLASH: PERSONAL_CLASH, monthStart: monthStart, addMonths: addMonths, monthRange: monthRange, monthTitle: monthTitle, monthGrid: monthGrid };
 });
