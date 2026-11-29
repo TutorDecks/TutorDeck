@@ -3,6 +3,8 @@
 -- solo organisation). Made-up people only.
 \set ON_ERROR_STOP on
 set client_min_messages = notice;
+-- this test picks each centre's clock from the UTC hour (so "now" is mid-day there whatever the run time): the SESSION stays on UTC so current_date means what that arithmetic assumes (run.sh defaults PGTZ to Asia/Singapore)
+set timezone = 'UTC';
 grant usage on schema t to anon; grant select on t.ids to anon; grant execute on all functions in schema t to anon;   -- test helpers only
 
 -- ===================================================================== people

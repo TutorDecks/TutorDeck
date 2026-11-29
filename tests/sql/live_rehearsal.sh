@@ -7,6 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PGHOST="${PGHOST:-/var/run/postgresql}" PGPORT="${PGPORT:-5432}" PGUSER="${PGUSER:-postgres}"
+export PGTZ="${PGTZ:-Asia/Singapore}"   # the centre time zone: current_date / now() must agree with the invoice guard (UTC runners are a day behind Singapore 16:00-24:00 UTC)
 SC="${1:-1}"; DB=td_live_rehearsal; COPY=td_live_rehearsal_copy
 P="psql -q -v ON_ERROR_STOP=1 -d $DB"
 t() { date +%s.%N; }
