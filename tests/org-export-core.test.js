@@ -10,11 +10,11 @@ const path = require("node:path");
 const cp = require("node:child_process");
 const os = require("node:os");
 const X = require("../assets/js/org-export-core.js");
-const SQL = fs.readFileSync(path.join(__dirname, "..", "db", "migration_org_export.sql"), "utf8");
+const SQL = fs.readFileSync(path.join(__dirname, "..", "db", "migration_ux2_export.sql"), "utf8");
 
 // ---------------------------------------------------------------- the database's catalogue, parsed out of the migration
 function sqlCatalogue() {
-  const body = SQL.slice(SQL.indexOf("create or replace function public.org_export_catalog()"), SQL.indexOf("-- ---------------------------------------------------------------- internal helpers"));
+  const body = SQL.slice(SQL.indexOf("create or replace function public.org_export_catalog()"), SQL.length);
   const re = /\(\s*'(\w+)',\s*'(include|exclude)',\s*'(\w+)',\s*'(\w+)',\s*'(\w+)',\s*(null|'(?:[^']|'')*'),\s*array\[([\s\S]*?)\](?:::text\[\])?,\s*(null|'(?:[^']|'')*')\s*\)/g;
   const out = []; let m;
   while ((m = re.exec(body))) {
@@ -184,10 +184,10 @@ const cell = (t, c, i) => { // a value for column c of table t, row i
 const makeRows = (spec) => (tbl) => { const t = X.CATALOG.find((c) => c.tbl === tbl), n = spec[tbl] || 0, out = []; for (let i = 0; i < n; i++) out.push(t.cols.map((c) => cell(tbl, c[0], i))); return out; };
 
 test("a whole export: one CSV per table + README, row counts equal, finish told the counts, payout flag passed through", async () => {
-  const spec = { students: 7, lessons: 12, households: 3, audit_log: 4 }, db = fakeDb(makeRows(spec)), progress = [];
+  const spec = { students: 7, lessons: 12, households: 3 }, db = fakeDb(makeRows(spec)), progress = [];
   const r = await X.runExport(db.rpc, { orgId: "ORG1", centreName: "Bright Minds Centre", fullPayout: false, now: () => new Date(2026, 10, 27, 9, 5), onProgress: (p) => progress.push(p) });
   assert.equal(r.filename, "tutordeck-export-bright-minds-centre-2026-11-27.zip");
-  assert.equal(r.rows, 26); assert.equal(r.matched, true); assert.equal(r.job, 41); assert.equal(db.started.p_full_payout, false); assert.equal(db.finished, 1);
+  assert.equal(r.rows, 22); assert.equal(r.matched, true); assert.equal(r.job, 41); assert.equal(db.started.p_full_payout, false); assert.equal(db.finished, 1);
   const files = readZip(await blobBuf(r.blob));
   assert.equal(Object.keys(files).length, X.CATALOG.length + 1, "every table has a file, plus README.txt");
   for (const t of X.CATALOG) assert.ok(files[t.file], t.file);
@@ -201,7 +201,7 @@ test("a whole export: one CSV per table + README, row counts equal, finish told 
   const readme = files["README.txt"].data.toString("utf8");
   assert.match(readme, /Bright Minds Centre/); assert.match(readme, /masked \(•••••1234\)/); assert.match(readme, /PDPA/); assert.match(readme, /students\.csv {2}\(7 rows\)/);
   assert.match(readme, /Invoice share links/); assert.match(readme, /Self-service export of all records/);
-  assert.ok(progress.some((p) => p.phase === "finishing") && progress[0].expected === 26);
+  assert.ok(progress.some((p) => p.phase === "finishing") && progress[0].expected === 22);
   const finishCall = db.calls.find((c) => c[0] === "org_export_finish")[1]; assert.equal(finishCall.p_counts.students, 7); assert.equal(finishCall.p_counts.branches, 0);
 });
 
@@ -238,8 +238,8 @@ test("a database that disagrees with this page's column list, or lists a table i
   await assert.rejects(X.runExport(fakeDb(makeRows({}), { extraTable: true }).rpc, { orgId: "O", centreName: "C" }), /does not know yet \(mystery\)/);
 });
 
-test("PERFORMANCE: 100,000 lessons + 100,000 audit rows + 400 students stream into a ZIP quickly and without holding the tables in memory", async () => {
-  const spec = { lessons: 100000, audit_log: 100000, students: 400, households: 200, memberships: 200 };
+test("PERFORMANCE: 100,000 lessons + 100,000 slot rows + 400 students stream into a ZIP quickly and without holding the tables in memory", async () => {
+  const spec = { lessons: 100000, recurring_slots: 100000, students: 400, households: 200, memberships: 200 };
   // rows are made on demand, one page at a time, so the pretend database itself holds nothing: whatever memory grows is the export's
   const rows = (tbl) => { const t = X.CATALOG.find((c) => c.tbl === tbl), n = spec[tbl] || 0; return { length: n, slice: (a, b) => { const o = []; for (let i = a; i < Math.min(b, n); i++) o.push(t.cols.map((c) => cell(tbl, c[0], i))); return o; } }; };
   const db = fakeDb(rows); if (global.gc) global.gc(); const heap0 = process.memoryUsage().heapUsed, t0 = Date.now();
@@ -247,7 +247,7 @@ test("PERFORMANCE: 100,000 lessons + 100,000 audit rows + 400 students stream in
   const secs = (Date.now() - t0) / 1000, grew = (process.memoryUsage().heapUsed - heap0) / 1048576;
   const files = readZip(await blobBuf(r.blob));
   assert.equal(r.rows, 200800 + 0); assert.equal(r.matched, true);
-  assert.equal(files["lessons.csv"].data.toString("utf8").split("\r\n").length, 100002); assert.equal(files["audit_log.csv"].data.toString("utf8").split("\r\n").length, 100002);
+  assert.equal(files["lessons.csv"].data.toString("utf8").split("\r\n").length, 100002); assert.equal(files["weekly_slots.csv"].data.toString("utf8").split("\r\n").length, 100002);
   assert.ok(files["lessons.csv"].method === 8, "big tables are deflated");
   const pages = db.calls.filter((c) => c[0] === "org_export_page").length;
   assert.ok(pages >= 200 && pages < 260, "about 200 requests of 1000 rows, not one per row: " + pages);

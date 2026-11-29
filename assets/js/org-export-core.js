@@ -177,13 +177,11 @@
       ["per_student_cents", "Per-student fee, in cents."], ["fee_cents", "Fee charged, in cents."], ["billable", "False for a free pilot month."], ["waived_reason", "Why a month was waived."],
       ["override_students", "Agreed student number used, if any."], ["computed_at", "When it was worked out (UTC)."]]],
     ["support_access_grants", "support_access.csv", "Support access", "Each time you let TutorDeck support look at your data, and until when.", [
-      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]],
-    ["audit_log", "audit_log.csv", "Audit log", "Who changed what and when. Passwords, links, billing-provider ids, payout numbers and login ids are removed from the before/after copies.", [
-      ["id", C.id], ["at", "When (UTC)."], ["actor", C.who("Who did it")], ["action", "insert, update, delete or a named action."], ["table_name", "The table changed."], ["row_id", "The id of the row changed."],
-      ["before", "The row before the change (structured text, secrets removed)."], ["after", "The row after the change (structured text, secrets removed)."]]]
+      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]]
   ].map(function (t) { return { tbl: t[0], file: t[1], title: t[2], about: t[3], cols: t[4] }; });
   // what is never in the export, each with its reason (the same words are in the database catalogue)
   var EXCLUDED = [
+    { tbl: "audit_log", title: "Audit log", reason: "The audit log is TutorDeck's own tamper-evident record of who changed what. It holds copies of whole rows and login ids, and it is never put in a file you can edit; ask TutorDeck support if you need to see it." },
     { tbl: "centre_invoice_share", title: "Invoice share links", reason: "Invoice share links. Anyone holding one link can read that invoice, so the links are never put in a file." },
     { tbl: "org_notifications", title: "In-app notices", reason: "In-app notices addressed to individual users. They are not business records and name login accounts." },
     { tbl: "import_items", title: "Import bookkeeping", reason: "The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv." },
@@ -372,7 +370,7 @@
   }
   function fileStamp(d) { var p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
   function slug(s) { return String(s || "centre").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "centre"; }
-  var PAGE = { lessons: 1000, audit_log: 1000, recurring_slots: 1000 };
+  var PAGE = { lessons: 1000, recurring_slots: 1000 };
   function pageSize(tbl) { return PAGE[tbl] || 5000; }
 
   // ------------------------------------------------------------------ the whole export

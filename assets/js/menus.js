@@ -4,14 +4,16 @@
 //
 //   login                         organisation       bottom bar / top bar              More sheet
 //   solo tutor                    solo               Home · Schedule · Students · Money   Materials · Settings
-//   solo tutor who also teaches   solo               (the same four)                      My lessons · Materials · Settings
-//     at a centre ("both")        a centre (tutor)   My lessons · Schedule                Settings (the tutor's own page)
+//   solo tutor who also teaches   solo               (the same four)                      My centre lessons · Materials · Settings
+//     at a centre ("both")        a centre (tutor)   My centre lessons · Schedule         Settings (the tutor's own page)
 //   centre-only tutor             a centre (tutor)   My lessons · Schedule                Settings (the tutor's own page)
 //   centre owner / staff          a centre           Home · Timetable · Students ·        Centre settings · Your centres · Settings
 //                                                    Attendance · Money · People (by permission)
 // "Settings" is the solo Settings page in a solo organisation and the tutor's own page (/tutor-settings) only while working in a centre as a
 // tutor: never both in one menu. A "both" login in their solo organisation gets ONE entry for the centre (My lessons, with a Schedule sub-tab on
-// its pages), no "My tutor profile" and no second calendar.
+// its pages), no "My tutor profile" / "Centre tutor profile" entry and no second calendar.
+// UX2: for a "both" login the centre lessons entry is called "My centre lessons" everywhere (menu, sub-tab, page title, back link), because next to their own
+// students "My lessons" would be ambiguous. A centre-only tutor keeps "My lessons": there is only one kind of lesson in their menu, and the short name reads clearest.
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.Menus = factory();
@@ -51,18 +53,23 @@
                                                                   { id: "insights", label: "Insights", href: "insights" } ] }
   ];
   // A centre tutor's own menu (a centre-only login, or a "both" login while working in the centre).
-  var TUTOR_GROUPS = [
-    { id: "tutor", label: "My lessons", ic: "lessons", pages: [ { id: "tutor", label: "My lessons", href: "tutor" } ] },
-    { id: "tutor-schedule", label: "Schedule", ic: "schedule", pages: [ { id: "tutor-schedule", label: "Schedule", href: "tutor-schedule" } ] }
-  ];
+  // The name of the page of a centre tutor's own lessons: "My centre lessons" for a "both" login, "My lessons" for everyone else (UX2).
+  function lessonsLabel(mode) { return mode === "both" ? "My centre lessons" : "My lessons"; }
+  function tutorGroupList(label) {
+    return [
+      { id: "tutor", label: label, ic: "lessons", pages: [ { id: "tutor", label: label, href: "tutor" } ] },
+      { id: "tutor-schedule", label: "Schedule", ic: "schedule", pages: [ { id: "tutor-schedule", label: "Schedule", href: "tutor-schedule" } ] }
+    ];
+  }
+  var TUTOR_GROUPS = tutorGroupList("My lessons");
   // The ONE centre entry a "both" login sees in their solo organisation: My lessons, with its Schedule as a sub-tab on those two pages.
-  var BOTH_CENTRE_EXTRA = { id: "tutor", label: "My lessons", href: "tutor", ic: "lessons", also: ["tutor-schedule"],
-    pages: [ { id: "tutor", label: "My lessons", href: "tutor" }, { id: "tutor-schedule", label: "Schedule", href: "tutor-schedule" } ] };
+  var BOTH_CENTRE_EXTRA = { id: "tutor", label: "My centre lessons", href: "tutor", ic: "lessons", also: ["tutor-schedule"],
+    pages: [ { id: "tutor", label: "My centre lessons", href: "tutor" }, { id: "tutor-schedule", label: "Schedule", href: "tutor-schedule" } ] };
   // (T4 S7b) "Your pay": only for a login that teaches at a centre whose settings let tutors see their own pay (app.js remembers that for 12 hours: detectPay()).
   // Its own icon (a banknote), distinct from Money's wallet. A solo tutor with no centre never gets it.
   var PAY_GROUP = { id: "mypay", label: "Your pay", ic: "banknote", pages: [ { id: "mypay", label: "Your pay", href: "my-pay" } ] };
   var PAY_EXTRA = { id: "mypay", label: "Your pay", href: "my-pay", ic: "banknote" };
-  function tutorGroups(pay) { return pay ? TUTOR_GROUPS.concat([PAY_GROUP]) : TUTOR_GROUPS; }
+  function tutorGroups(pay, mode) { var g = mode === "both" ? tutorGroupList(lessonsLabel(mode)) : TUTOR_GROUPS; return pay ? g.concat([PAY_GROUP]) : g; }
   var TUTOR_MENU_SETTINGS = { id: "tutor-settings", label: "Settings", href: "tutor-settings", ic: "settings" };   // a centre tutor's own profile and password
   var EXTRA = [
     { id: "materials", label: "Materials", href: "https://mugcornersg.com", ic: "materials", ext: true, hint: "Materials on MugCorner (opens in a new tab)" },
@@ -79,9 +86,9 @@
   //   tabs: the centre owner / staff tabs for this org (OrgCurrent.centreTabs(org)), each { id, label, ic, soon, tab, page, href }
   function build(mode, org, tabs, pay) {
     var centre = !!(org && org.kind === "centre" && org.id);
-    if (mode === "tutor-only") return { kind: "tutor", groups: tutorGroups(pay), extras: [TUTOR_MENU_SETTINGS] };
+    if (mode === "tutor-only") return { kind: "tutor", groups: tutorGroups(pay, mode), extras: [TUTOR_MENU_SETTINGS] };
     if (centre) {
-      if (org.role === "tutor") return { kind: "tutor", groups: tutorGroups(pay), extras: [TUTOR_MENU_SETTINGS] };
+      if (org.role === "tutor") return { kind: "tutor", groups: tutorGroups(pay, mode), extras: [TUTOR_MENU_SETTINGS] };
       var G = (tabs || []).map(function (t) { return { id: t.id, label: t.label, ic: t.ic, soon: t.soon, tab: t.tab, page: t.page, pages: [ { id: t.id, label: t.label, href: t.href } ] }; });
       if (!G.length) G = CENTRE_GROUPS;
       return { kind: "centre", groups: G, extras: [
@@ -109,6 +116,6 @@
     return dup;
   }
 
-  return { ICONS: ICONS, GROUPS: GROUPS, TUTOR_GROUPS: TUTOR_GROUPS, TUTOR_MENU_SETTINGS: TUTOR_MENU_SETTINGS, EXTRA: EXTRA, CENTRE_GROUPS: CENTRE_GROUPS,
+  return { ICONS: ICONS, GROUPS: GROUPS, TUTOR_GROUPS: TUTOR_GROUPS, lessonsLabel: lessonsLabel, TUTOR_MENU_SETTINGS: TUTOR_MENU_SETTINGS, EXTRA: EXTRA, CENTRE_GROUPS: CENTRE_GROUPS,
            BOTH_CENTRE_EXTRA: BOTH_CENTRE_EXTRA, build: build, items: items, duplicateIcons: duplicateIcons };
 });

@@ -11,10 +11,26 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
   var TC = window.TutorCore, TCAL = window.TutorCalendar, RC = window.TutorRequestsCore, reqs = [], reqById = {}, today = "", start = "", data = null, byId = {}, manyOrgs = false, editing = "admin_only", opener = null, seq = 0, cur = null, busy = false,
       slotRows = [], slotById = {}, students = null;
-  var view = "list", sel = "", HP = 58;     // UX1: "list" | "cal" (remembered per user), the day shown on a phone's calendar, pixels per hour
+  var view = "list", sel = "", HP = 58;     // UX1/UX2: "list" | "cal" (the week) | "month" (remembered per user), the day shown on a phone's calendar, pixels per hour
+  var mdata = null, mstart = "", mseq = 0, persW = [], persM = [];   // UX2: the month's lessons, the month shown (its 1st), and the times of the person's OWN solo lessons (week / month) for clash warnings
   function isPhone() { return !!(window.matchMedia && window.matchMedia("(max-width:820px)").matches); }
   var WD1 = ["M", "T", "W", "T", "F", "S", "S"], WD3 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   function calPhone() { return view === "cal" && isPhone(); }
+  // UX2: does this lesson overlap one of the person's OWN (solo) lessons? Only the times of those are ever loaded: no student, no price (loadPersonal).
+  function clashes(l) { return TCAL.clashesPersonal(l, persW) || TCAL.clashesPersonal(l, persM); }
+  function warnHtml() { return '<span class="tt-warn">\u26a0 ' + esc(TCAL.PERSONAL_CLASH) + '</span>'; }
+  async function loadPersonal(from, to) {
+    // Only a login that has its own students AND teaches here ("both"), only the date, time and state of its own lessons, never a student or an amount.
+    try {
+      if (TL.roleMode() !== "both") return [];
+      var solo = (TL.orgs() || []).filter(function (o) { return o && o.kind === "solo"; })[0];
+      if (!solo || !window.OrgScope) return [];
+      var q = window.OrgScope.scope(window.sb.from("lessons").select("lesson_date,start_time,end_time,status"), solo);
+      var r = await q.gte("lesson_date", from).lte("lesson_date", to);
+      if (r.error) return [];
+      return (r.data || []).map(TCAL.personalSlot).filter(Boolean);
+    } catch (e) { return []; }
+  }
   function orgOf(l) { return ((data && data.orgs) || []).filter(function (o) { return o.org_id === (l && l.org_id); })[0] || ((data && data.orgs) || [])[0] || {}; }
   function hhmm(t) { return String(t || "").slice(0, 5); }
   function proposesFor(o) { return !!(o && o.proposes); }
@@ -30,12 +46,17 @@
     var c = TC.scheduleChip(l), t = TC.timeLabel(l.start_time).split(" ");
     return '<button type="button" class="tt-row" data-id="' + esc(l.lesson_id) + '">' +
       '<span class="tt-time"><b>' + esc(t[0] || "") + '</b><small>' + esc(t[1] || "") + '</small></span>' +
-      '<span class="tt-main"><span class="tt-name">' + esc(l.student_name) + '</span><span class="tt-sub">' + esc(TC.scheduleFacts(l, manyOrgs).join(" · ") || "Lesson") + '</span></span>' +
+      '<span class="tt-main"><span class="tt-name">' + esc(l.student_name) + '</span><span class="tt-sub">' + esc(TC.scheduleFacts(l, manyOrgs).join(" · ") || "Lesson") + '</span>' + (clashes(l) ? warnHtml() : '') + '</span>' +
       (c ? '<span class="tt-chip ' + c.tone + '">' + esc(c.text) + '</span>' : '') + chev() + '</button>';
   }
 
   // The title above the list / grid: the week (list, and the desktop grid) or the one day on show (a phone's calendar).
   function renderTitle() {
+    if (view === "month") {
+      var n = 0; if (mdata) TCAL.monthGrid(mdata, mstart, persM).forEach(function (w) { w.days.forEach(function (d) { if (d.inMonth) n += d.count; }); });
+      $("sc-title").innerHTML = esc(TCAL.monthTitle(mstart)) + '<small>' + (mdata ? n + ' lesson' + (n === 1 ? '' : 's') : 'Loading\u2026') + '</small>';
+      $("sc-prev").setAttribute("aria-label", "Previous month"); $("sc-next").setAttribute("aria-label", "Next month"); return;
+    }
     var end = TC.addDays(start, 6);
     if (calPhone() && sel) { $("sc-title").innerHTML = esc(TC.dateLabel(sel, today)) + '<small>' + esc(TC.weekTitle(start, today) + " · " + TC.rangeLabel(start, end)) + '</small>'; }
     else $("sc-title").innerHTML = esc(TC.weekTitle(start, today)) + '<small>' + esc(TC.rangeLabel(start, end)) + '</small>';
@@ -62,11 +83,11 @@
   // ---- Calendar view: a week grid (days across, time down); on a phone one day at a time under a Mon-Sun strip. Same chips, same sheet, no money. ----
   function evHtml(b, top, h, narrow) {
     var l = b.l, c = TCAL.chip(l), key = c ? c.key : "upcoming", st = TCAL.state(l), t0 = TCAL.hhmm(b.startMin);
-    var label = TC.timeRange(l) + ", " + l.student_name + (l.subject ? ", " + l.subject : "") + (c ? ", " + c.text : "") + (manyOrgs ? ", " + l.org_name : "");
+    var warn = clashes(l), label = TC.timeRange(l) + ", " + l.student_name + (l.subject ? ", " + l.subject : "") + (c ? ", " + c.text : "") + (manyOrgs ? ", " + l.org_name : "") + (warn ? ", " + TCAL.PERSONAL_CLASH : "");
     var w = 100 / b.lanes, sub = [l.student_level, l.subject].filter(Boolean).join(" · ");
-    return '<button type="button" class="sc-ev k-' + key + (h < 52 ? " tight" : "") + (narrow ? " narrow" : "") + '" data-id="' + esc(l.lesson_id) + '" aria-label="' + esc(label) + '" ' +
+    return '<button type="button" class="sc-ev k-' + key + (h < 52 ? " tight" : "") + (narrow ? " narrow" : "") + (warn ? " clash" : "") + '" data-id="' + esc(l.lesson_id) + '" aria-label="' + esc(label) + '" ' +
       'style="top:' + top + 'px;height:' + Math.max(h - 2, 16) + 'px;left:calc(' + (b.lane * w) + '% + 1px);width:calc(' + w + '% - 2px)">' +
-      '<span class="e-n"><span class="e-t">' + esc(TC.timeLabel(t0 + ":00").replace(" ", "")) + '</span> ' + esc(l.student_name) + '</span>' +
+      '<span class="e-n"><span class="e-t">' + esc(TC.timeLabel(t0 + ":00").replace(" ", "")) + '</span> ' + esc(l.student_name) + (warn ? '<span class="e-w" title="' + esc(TCAL.PERSONAL_CLASH) + '"> \u26a0</span>' : '') + '</span>' +
       (sub ? '<span class="e-s">' + esc(sub) + '</span>' : '') + (c ? '<span class="e-c">' + (st.key === "attended" ? "✓ " : "") + esc(c.text) + '</span>' : '') + '</button>';
   }
   function colHtml(day, bd, today2, narrow) {
@@ -97,16 +118,55 @@
     }
     $("sc-cal").innerHTML = html;
   }
+  // ---- Month view (UX2): a month grid of lesson counts. Desktop: up to three chips per day; phone: a number and a count. Tapping a day opens that day. ----
+  function monthCell(d, phone) {
+    var live = d.lessons.filter(function (l) { return !l.cancelled; }), label = TC.dateLabel(d.date, today) + (d.count ? ", " + d.count + " lesson" + (d.count === 1 ? "" : "s") : ", no lessons") +
+      (d.clash ? ", " + d.clash + " clash" + (d.clash === 1 ? "" : "es") + " with a personal lesson" : "") + (d.holidays.length ? ", " + d.holidays.join(", ") + " (holiday)" : "");
+    var body = '<span class="sm-n">' + Number(d.date.slice(8)) + '</span>';
+    if (phone) {
+      body += (d.count ? '<span class="sm-c' + (d.clash ? " clash" : "") + '">' + d.count + '</span>' : '');
+    } else {
+      body += (d.clash ? '<span class="sm-w" title="' + esc(TCAL.PERSONAL_CLASH) + '">\u26a0</span>' : '') + '<span class="sm-chips">' + live.slice(0, 3).map(function (l) {
+        var c = TCAL.chip(l), t = TC.timeLabel(l.start_time).replace(":00", "").replace(" ", "").toLowerCase();
+        return '<span class="sm-chip k-' + (c ? c.key : "upcoming") + (TCAL.clashesPersonal(l, persM) ? " clash" : "") + '">' + esc(t) + ' ' + esc(l.student_name) + '</span>';
+      }).join("") + (live.length > 3 ? '<span class="sm-more">+' + (live.length - 3) + ' more</span>' : '') + '</span>';
+    }
+    return '<button type="button" class="sm-day' + (d.inMonth ? "" : " out") + (d.date === today ? " today" : "") + (d.holidays.length ? " hol" : "") + (d.clash ? " clash" : "") + '" data-day="' + d.date + '" aria-label="' + esc(label) + '">' + body + '</button>';
+  }
+  function renderMonth() {
+    var host = $("sc-month"); if (!mdata) { host.innerHTML = '<div class="sc-none">Loading\u2026</div>'; return; }
+    var phone = isPhone(), g = TCAL.monthGrid(mdata, mstart, persM), n = 0;
+    g.forEach(function (w) { w.days.forEach(function (d) { if (d.inMonth) n += d.count; }); });
+    $("sc-sum").innerHTML = '<b>' + n + '</b> lesson' + (n === 1 ? "" : "s") + ' in ' + esc(TCAL.monthTitle(mstart).split(" ")[0]);
+    host.innerHTML = '<div class="sm-head" aria-hidden="true">' + WD3.map(function (w) { return '<span>' + (phone ? w.charAt(0) : w) + '</span>'; }).join("") + '</div>' +
+      g.map(function (w) { return '<div class="sm-week">' + w.days.map(function (d) { return monthCell(d, phone); }).join("") + '</div>'; }).join("") +
+      (n ? "" : '<div class="sc-none">No lessons this month.</div>');
+    renderTitle();
+  }
+  async function loadMonth() {
+    var mine = ++mseq, rg = TCAL.monthRange(mstart);
+    var both = await Promise.all([window.sb.rpc("tutor_my_schedule", { p_from: rg.from, p_to: rg.to }), loadPersonal(rg.from, rg.to)]);
+    if (mine !== mseq) return;
+    var r = both[0]; if (r.error) { mdata = null; return fail(r.error); }
+    mdata = r.data || { lessons: [], holidays: [], orgs: [] }; persM = both[1];
+    (mdata.lessons || []).forEach(function (l) { byId[l.lesson_id] = l; });
+    if (view === "month") renderMonth();
+  }
+  function openDay(date) {       // a tap on a day of the month: that day, in the calendar (a phone shows that one day, a desktop that week)
+    sel = date; start = TC.weekStart(date); view = "cal"; try { TL.store.set("tutor_sched_view", "cal"); } catch (e) {}
+    applyView(); go(start);
+  }
   function applyView() {
-    var cal = view === "cal";
-    $("sc-v-list").classList.toggle("on", !cal); $("sc-v-cal").classList.toggle("on", cal);
-    $("sc-v-list").setAttribute("aria-pressed", String(!cal)); $("sc-v-cal").setAttribute("aria-pressed", String(cal));
-    $("sc-week").hidden = cal; $("sc-cal").hidden = !cal;
+    var cal = view === "cal", month = view === "month";
+    [["list", "sc-v-list"], ["cal", "sc-v-cal"], ["month", "sc-v-month"]].forEach(function (x) { var on = view === x[0]; $(x[1]).classList.toggle("on", on); $(x[1]).setAttribute("aria-pressed", String(on)); });
+    $("sc-week").hidden = view !== "list"; $("sc-cal").hidden = !cal; $("sc-month").hidden = !month;
+    if (month) { if (!mstart) mstart = TCAL.monthStart(sel || today); if (!mdata || mdata.from !== TCAL.monthRange(mstart).from) { mdata = null; renderMonth(); renderTitle(); loadMonth(); } else renderMonth(); return; }
     if (data) { if (cal) { sel = TCAL.pickDay(start, today, sel); renderCal(); } renderTitle(); }
   }
   function setView(v) { view = v; try { TL.store.set("tutor_sched_view", v); } catch (e) {} applyView(); }
   // Prev / next: a week at a time, or (a phone's calendar) a day at a time, moving into the next week when it has to.
   function step(n) {
+    if (view === "month") { mstart = TCAL.addMonths(mstart, n); mdata = null; applyView(); return; }
     if (!calPhone()) { go(TC.addDays(start, 7 * n)); return; }
     sel = TC.addDays(sel || start, n);
     var ws = TC.weekStart(sel);
@@ -158,6 +218,7 @@
       (url ? '<div><span>Online link</span><span><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Join the lesson</a></span></div>' : '') +
       (wait ? '<div><span>Your request</span><span>' + esc(wr ? RC.ask(wr) : "Waiting for an admin") + '</span></div>' : '') +
       (c ? '<div><span>Status</span><span>' + esc(c.text) + '</span></div>' : '') +
+      (clashes(l) ? '<div class="tt-clash"><span>Clash</span><span class="tt-warn">\u26a0 ' + esc(TCAL.PERSONAL_CLASH) + '</span></div>' : '') +
       (l.trial ? '<div><span>Trial</span><span>This is a trial lesson</span></div>' : '') +
       (l.covering ? '<div><span>Covering</span><span>You are covering this lesson for another tutor</span></div>' : '') +
       (l.postponed ? '<div><span>Moved</span><span>This lesson was moved from its usual day</span></div>' : '') +
@@ -245,15 +306,17 @@
 
   async function loadWeek() {
     var mine = ++seq;
-    var r = await window.sb.rpc("tutor_my_schedule", { p_from: start, p_to: TC.addDays(start, 6) });
+    var got = await Promise.all([window.sb.rpc("tutor_my_schedule", { p_from: start, p_to: TC.addDays(start, 6) }), loadPersonal(start, TC.addDays(start, 6))]);
+    var r = got[0];
     if (mine !== seq) return;                                   // a newer week was asked for meanwhile
     if (r.error) return fail(r.error);
+    persW = got[1];
     data = r.data || { lessons: [], holidays: [], orgs: [] }; byId = {};
     var orgs = {}; (data.lessons || []).forEach(function (l) { byId[l.lesson_id] = l; orgs[l.org_id] = 1; });
     manyOrgs = (data.orgs || []).length > 1;
     editing = (data.orgs && data.orgs[0] && data.orgs[0].timetable_editing) || "admin_only";
     sel = TCAL.pickDay(start, today, sel);
-    renderWeek(); if (view === "cal") renderCal(); note(); renderActions();
+    renderWeek(); if (view === "cal") renderCal(); if (view === "month" && mdata) renderMonth(); note(); renderActions();
   }
   async function loadSlots() {
     var r = await window.sb.rpc("tutor_my_slots");
@@ -515,15 +578,17 @@
 
   function init() {
     today = TL.todayISO(); start = TC.weekStart(today); sel = today;
-    try { view = TL.store.get("tutor_sched_view") === "cal" ? "cal" : "list"; } catch (e) {}
+    try { var sv = TL.store.get("tutor_sched_view"); view = sv === "cal" || sv === "month" ? sv : "list"; } catch (e) {}
     var asked = (/[?&]d=(\d{4}-\d{2}-\d{2})(?:&|$)/.exec(location.search) || [])[1];      // /tutor-schedule?d=2026-11-24 opens the week of that day (the solo calendar links here)
     if (asked) { start = TC.weekStart(asked); sel = asked; }
     $("sc-prev").addEventListener("click", function () { step(-1); });
     $("sc-next").addEventListener("click", function () { step(1); });
-    $("sc-today").addEventListener("click", function () { sel = today; if (TC.weekStart(today) !== start) go(TC.weekStart(today)); else { if (view === "cal") renderCal(); renderTitle(); } });
+    $("sc-today").addEventListener("click", function () { if (view === "month") { mstart = TCAL.monthStart(today); sel = today; mdata = null; applyView(); return; } sel = today; if (TC.weekStart(today) !== start) go(TC.weekStart(today)); else { if (view === "cal") renderCal(); renderTitle(); } });
     $("sc-v-list").addEventListener("click", function () { setView("list"); });
     $("sc-v-cal").addEventListener("click", function () { setView("cal"); });
-    window.addEventListener("resize", function () { if (data && view === "cal") { renderCal(); renderTitle(); } });
+    $("sc-v-month").addEventListener("click", function () { mstart = TCAL.monthStart(sel || today); setView("month"); });
+    $("sc-month").addEventListener("click", function (e) { var d = e.target.closest(".sm-day"); if (d) openDay(d.getAttribute("data-day")); });
+    window.addEventListener("resize", function () { if (data && view === "cal") { renderCal(); renderTitle(); } if (view === "month" && mdata) renderMonth(); });
     $("sc-week").addEventListener("click", function (e) { var b = e.target.closest(".tt-row"); if (b && byId[b.getAttribute("data-id")]) openSheet(byId[b.getAttribute("data-id")], b); });
     $("sc-add").addEventListener("click", function () { showAdd(this); });
     $("sc-add-slot").addEventListener("click", function () { showSlot(null, this); });

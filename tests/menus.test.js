@@ -47,6 +47,7 @@ test("the same page keeps the same icon in every menu (a centre's Timetable is n
   const by = {};
   for (const [name, mode, org] of ROLES) for (const n of M.items(menuOf(mode, org))) { (by[n.label] = by[n.label] || new Set()).add(n.ic); }
   assert.deepStrictEqual([...by["My lessons"]], ["lessons"]);
+  assert.deepStrictEqual([...by["My centre lessons"]], ["lessons"]);
   assert.deepStrictEqual([...by["Timetable"]], ["timetable"]);
   assert.deepStrictEqual([...by["People"]], ["people"]);
   assert.deepStrictEqual([...by["Settings"]], ["settings"]);
@@ -65,7 +66,9 @@ test("both-role tutor in their SOLO organisation: exactly the solo menu plus ONE
   assert.deepStrictEqual(ids(both.extras), ["tutor", "materials", "settings"]);
   assert.strictEqual(both.extras.filter((n) => /^tutor/.test(n.href)).length, 1, "one centre entry");
   const labels = both.extras.map((n) => n.label);
-  assert.ok(!labels.includes("My tutor profile"));
+  assert.ok(!labels.includes("My tutor profile") && !labels.includes("Centre tutor profile"), "no tutor-profile entry in the solo menu (the profile is reached by the org switcher or the More settings link)");
+  assert.deepStrictEqual(labels, ["My centre lessons", "Materials", "Settings"], "UX2: the one centre entry is called My centre lessons");
+  assert.deepStrictEqual(both.extras[0].pages.map((p) => p.label), ["My centre lessons", "Schedule"], "...and so is its sub-tab");
   assert.deepStrictEqual(both.extras.filter((n) => n.label === "Settings").map((n) => n.href), ["settings"], "Settings is the solo Settings page");
   assert.ok(!both.extras.some((n) => n.href === "tutor-settings"));
   assert.deepStrictEqual(ids(both.extras[0].pages), ["tutor", "tutor-schedule"], "its Schedule is a sub-tab, not a second menu entry");
@@ -100,4 +103,14 @@ test("a tutor-only login never gets the solo screens' menu, whatever organisatio
     assert.deepStrictEqual(ids(m.groups), ["tutor", "tutor-schedule"]);
     assert.deepStrictEqual(m.extras.map((n) => n.href), ["tutor-settings"]);
   }
+});
+
+test("UX2: the label of a centre tutor's lessons page follows the login (lessonsLabel)", () => {
+  assert.strictEqual(M.lessonsLabel("both"), "My centre lessons");
+  assert.strictEqual(M.lessonsLabel("tutor-only"), "My lessons");
+  assert.strictEqual(M.lessonsLabel("solo"), "My lessons");
+  assert.strictEqual(M.lessonsLabel(null), "My lessons");
+  assert.deepStrictEqual(menuOf("tutor-only", C("tutor")).groups.map((g) => g.label), ["My lessons", "Schedule"], "a centre-only tutor keeps the short name");
+  assert.deepStrictEqual(menuOf("both", C("tutor")).groups.map((g) => g.label), ["My centre lessons", "Schedule"], "a both-role tutor inside the centre sees the same name as in More");
+  assert.deepStrictEqual(M.items(menuOf("both", C("tutor"))).map((n) => n.label).filter((l) => /lessons/i.test(l)), ["My centre lessons"]);
 });

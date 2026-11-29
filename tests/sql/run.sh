@@ -201,6 +201,14 @@ psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b8_fix_deposits_test.sql
 $P -f db/migration_b8_fix_down.sql
 if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b8_fix did not put every function back exactly"; exit 1; fi
 echo "PASS undoing b8_fix puts every function back exactly"
+FDEFS_BEFORE=$(fdefs)
+$P -f db/migration_ux2_export.sql                           # UX2 item 6: the audit log leaves the data export (LAST link: it replaces only org_export_catalog)
+$P -f db/migration_ux2_export.sql                           # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/ux2_export_test.sql
+$P -f db/migration_ux2_export_down.sql
+if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing ux2_export did not put the catalogue back exactly"; exit 1; fi
+echo "PASS undoing ux2_export puts every function back exactly"
+$P -f db/migration_ux2_export.sql                           # and again: the shipped state
 # undo in reverse, twice each (safe to run twice), then the whole set again, then undo again: undo + re-apply are proven on the shipped state
 for round in 1 2; do
   for m in org_export tutor_own_pay past_lessons tutor_link_propose makeup_credits invoice_email statement_matching centre_tutor_pay import; do $P -f db/migration_${m}_down.sql; $P -f db/migration_${m}_down.sql; done
