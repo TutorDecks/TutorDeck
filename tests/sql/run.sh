@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PGHOST="${PGHOST:-/var/lib/postgresql}" PGPORT="${PGPORT:-54329}" PGUSER="${PGUSER:-postgres}"
+export PGTZ="${PGTZ:-Asia/Singapore}"   # the centre time zone: current_date / now() must agree with the invoice guard (UTC runners are a day behind Singapore 16:00-24:00 UTC)
 DB=td_org_test
 P="psql -q -v ON_ERROR_STOP=1 -d $DB"
 shape() { psql -qAt -d $DB -c "select string_agg(x, E'\n' order by x) from (
