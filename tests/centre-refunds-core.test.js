@@ -176,3 +176,11 @@ test("the database's refusals in plain words", () => {
   assert.match(R.errorText({ message: "NOT_FOUND" }), /isn’t available any more/);
   assert.equal(R.isMissing({ code: "PGRST202" }), true); assert.equal(R.isMissing({ message: "something else" }), false);
 });
+
+test("B9-FIX D1: the sentence for someone who may not start a deposit refund names the centre's own rule", () => {
+  const R = require("../assets/js/centre-refunds-core.js");
+  assert.match(R.startWords("owner"), /^Only the centre owner can release a deposit at this centre/);
+  assert.match(R.startWords("issue_invoices"), /owner or a staff member who issues invoices/);
+  assert.match(R.startWords("record_payments"), /owner or a staff member who records payments/);
+  assert.match(R.startWords(undefined), /issues invoices/, "an older database that sends no rule: the guide's default");
+});

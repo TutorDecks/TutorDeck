@@ -34,6 +34,7 @@ function override(cfg) {
     var lessons = (cfg.lessons || []).map(function (x) { return L(x[0], x[1], x[2]); });
     var origRpc = c.rpc.bind(c), origFrom = c.from.bind(c);
     c.from = function (t) {
+      if (t === "lessons") { var lq = origFrom(t), ls = lq.select.bind(lq); lq.select = function (cols) { (window.__sel = window.__sel || []).push(String(cols)); return ls.apply(null, arguments); }; return lq; }
       if (t !== "memberships" || !cfg.members) return origFrom(t);
       var q = {}; ["select", "eq", "order", "neq", "in", "is", "limit"].forEach(function (m) { q[m] = function () { return q; }; });
       q.then = function (r, j) { return Promise.resolve({ data: cfg.members, error: null }).then(r, j); };
@@ -118,11 +119,11 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
         const labels = d.sheet.map((x) => x.label), hrefs = d.sheet.map((x) => x.href);
         if (name === "both: in their solo organisation") {
           ok(show(main) === "Home[home] · Schedule[schedule] · Students[students] · Money[money]", name + ": the normal solo bottom bar (" + show(main) + ")");
-          ok(labels.join("|") === "My lessons|Materials MugCorner ↗|Settings|Sign out" && !labels.includes("My tutor profile") && hrefs.includes("settings") && !hrefs.includes("tutor-settings"),
-             name + ": More = My lessons, Materials, Settings (solo page) and Sign out: " + labels.join(" | "));
+          ok(labels.join("|") === "My centre lessons|Materials MugCorner ↗|Settings|Sign out" && !labels.includes("My tutor profile") && !labels.includes("Centre tutor profile") && hrefs.includes("settings") && !hrefs.includes("tutor-settings"),
+             name + ": More = My centre lessons, Materials, Settings (solo page) and Sign out: " + labels.join(" | "));
         }
         if (name === "both: working in the centre") {
-          ok(main.map((x) => x.label).join("|") === "My lessons|Schedule" && hrefs.includes("tutor-settings") && !hrefs.includes("settings"), name + ": tutor menu; Settings is /tutor-settings only: " + show(main) + " + " + labels.join(" | "));
+          ok(main.map((x) => x.label).join("|") === "My centre lessons|Schedule" && hrefs.includes("tutor-settings") && !hrefs.includes("settings"), name + ": tutor menu; Settings is /tutor-settings only: " + show(main) + " + " + labels.join(" | "));
         }
         if (name === "centre owner") ok(["Centre settings", "Your centres", "Settings"].every((l) => labels.includes(l)), name + ": three different settings entries in More");
       }
@@ -183,7 +184,8 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
     const BOTH = { mode: "both", orgs: [SOLO, CEN("tutor")], pick: "s1" };
     const { ctx, page, errs } = await open(b, { phone: vp === "phone", dark: theme === "dark", url: "calendar", seed: BOTH, cfg: CFG });
     ok(await page.isVisible("#cal-centre") && (await page.getAttribute("#cal-centre", "aria-pressed")) === "false", tag + ": a both-role tutor sees the toggle, off by default");
-    ok(!(await page.evaluate(() => window.__calls.some((c) => c[0] === "tutor_my_lessons"))), tag + ": nothing from the centre is asked for while it is off");
+    ok((await page.evaluate(() => window.__calls.some((c) => c[0] === "tutor_my_lessons"))), tag + ": UX2: the centre's lesson times are loaded for clash warnings even while the overlay is off");
+    ok((await page.$$eval(".is-centre", (e) => e.filter((x) => x.offsetWidth).length)) === 0, tag + ": ...but none of them is drawn");
     const before = await page.$$eval(".cal-ev, .ag-row, .cal-chip", (e) => e.filter((x) => /Pupil/.test(x.textContent)).length);
     ok(before === 0, tag + ": no centre lesson on the solo calendar by default");
     await page.click("#cal-centre"); await page.waitForTimeout(900);
@@ -209,6 +211,82 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
   { const { ctx, page } = await open(b, { phone: false, url: "calendar", seed: { mode: "solo", orgs: [SOLO], pick: "s1" }, cfg: CFG });
     ok(!(await page.isVisible("#cal-centre")), "a solo tutor with no centre never sees the toggle");
     ok(!(await page.evaluate(() => window.__calls.some((c) => c[0] === "tutor_my_lessons"))), "and the centre function is never called");
+    await ctx.close(); }
+
+  // ---------- D. UX2: clash warnings (amber), both ways, without leaking solo students or money to the centre side
+  const BOTH_S = { mode: "both", orgs: [SOLO, CEN("tutor")], pick: "s1" }, BOTH_C = { mode: "both", orgs: [SOLO, CEN("tutor")], pick: "c1" };
+  for (const [vp, theme] of [["desktop", "light"], ["phone", "light"], ["phone", "dark"], ["desktop", "dark"]]) {
+    const tag = "clash-solo/" + vp + "/" + theme;
+    const { ctx, page, errs } = await open(b, { phone: vp === "phone", dark: theme === "dark", url: "calendar", seed: BOTH_S, cfg: CFG });
+    const marked = await page.$$eval(".is-cclash", (e) => e.filter((x) => x.offsetWidth).length);
+    ok(marked >= 1, tag + ": an own lesson that overlaps a centre lesson is outlined amber, with the overlay OFF (" + marked + ")");
+    ok((await page.$$eval(".is-centre", (e) => e.filter((x) => x.offsetWidth).length)) === 0, tag + ": and no centre lesson is drawn");
+    await page.click(".is-cclash >> visible=true"); await page.waitForTimeout(300);
+    const pop = await page.textContent("#cal-pop");
+    ok(/Clashes with a centre lesson 4:00.5:00pm at Demo Centre/.test(pop) || /Clashes with 2 centre lessons, the first 4:00.5:00pm at Demo Centre/.test(pop), tag + ": the popover says when and where: " + (pop.match(/Clashes[^⚠]*/) || [""])[0].slice(0, 90));
+    ok(!/Pupil/.test(pop), tag + ": the popover does not name the centre's student");
+    const warnColour = await page.$eval(".cp-cclash", (e) => getComputedStyle(e).color), plain = await page.$eval("#cal-pop h4", (e) => getComputedStyle(e).color);
+    ok(warnColour !== plain, tag + ": the warning has its own colour (" + warnColour + " vs " + plain + ")");
+    if (SC) await page.screenshot({ path: path.join(SC, `clash-solo-${vp}-${theme}.png`) });
+    ok(errs.length === 0, tag + ": no script errors" + (errs.length ? " " + errs.join("|") : ""));
+    await ctx.close();
+  }
+  { const { ctx, page } = await open(b, { phone: false, url: "calendar", seed: { mode: "solo", orgs: [SOLO], pick: "s1" }, cfg: CFG });
+    ok((await page.$$(".is-cclash")).length === 0, "a solo tutor with no centre never sees a centre clash"); await ctx.close(); }
+  for (const [vp, theme] of [["desktop", "light"], ["phone", "light"], ["phone", "dark"], ["desktop", "dark"]]) {
+    const tag = "clash-centre/" + vp + "/" + theme;
+    const { ctx, page, errs } = await open(b, { phone: vp === "phone", dark: theme === "dark", url: "tutor-schedule", seed: BOTH_C, cfg: CFG });
+    const warn = await page.$$eval(".tt-warn", (e) => e.map((x) => x.textContent.trim()));
+    ok(warn.length >= 2 && warn.every((t) => /Clashes with a personal lesson/.test(t)), tag + ": the two centre lessons that overlap a personal lesson are marked (" + warn.length + "): " + warn[0]);
+    const sel = await page.evaluate(() => window.__sel || []);
+    ok(sel.length >= 1 && sel.every((c) => c === "lesson_date,start_time,end_time,status"), tag + ": only the date, time and state of the own lessons were read: " + JSON.stringify(sel));
+    await page.click("#sc-v-cal"); await page.waitForTimeout(400);
+    if (vp === "phone") { await page.click(".sc-sd:nth-child(1)"); await page.waitForTimeout(300); }
+    ok((await page.$$eval(".sc-ev.clash", (e) => e.filter((x) => x.offsetWidth).length)) >= 1, tag + ": the clashing blocks are outlined in the week grid");
+    await page.click(".sc-ev.clash >> visible=true"); await page.waitForTimeout(350);
+    const sheet = await page.textContent("#tt-sheet");
+    ok(/Clashes with a personal lesson/.test(sheet) && !MONEY.test(sheet), tag + ": the lesson sheet has the warning and no money word");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+    if (SC) await page.screenshot({ path: path.join(SC, `clash-centre-${vp}-${theme}.png`) });
+    ok(errs.length === 0, tag + ": no script errors" + (errs.length ? " " + errs.join("|") : ""));
+    await ctx.close();
+  }
+  { const { ctx, page } = await open(b, { phone: true, url: "tutor-schedule", seed: TUT, cfg: CFG });
+    ok((await page.$$(".tt-warn")).length === 0 && !(await page.evaluate(() => (window.__sel || []).length)), "a centre-only tutor: no clash line and the solo lessons are never read"); await ctx.close(); }
+  // ---------- E. UX2: the Month view of the Schedule
+  for (const [vp, theme] of [["desktop", "light"], ["phone", "light"], ["phone", "dark"], ["desktop", "dark"]]) {
+    const tag = "month/" + vp + "/" + theme;
+    const { ctx, page, errs } = await open(b, { phone: vp === "phone", dark: theme === "dark", url: "tutor-schedule", seed: BOTH_C, cfg: CFG });
+    const seg = await page.$$eval("#sc-seg button", (e) => e.map((x) => x.textContent.trim()));
+    ok(seg.join("|") === "List|Week|Month", tag + ": List | Week | Month (" + seg.join("|") + ")");
+    await page.click("#sc-v-month"); await page.waitForTimeout(800);
+    ok(await page.isVisible("#sc-month") && !(await page.isVisible("#sc-week")) && !(await page.isVisible("#sc-cal")), tag + ": the month grid replaces the list");
+    const cells = await page.$$eval(".sm-day", (e) => e.length);
+    ok(cells >= 28 && cells % 7 === 0 && (await page.$$(".sm-head span")).length === 7, tag + ": whole Monday-Sunday weeks (" + cells + " days)");
+    const title = await page.textContent("#sc-title");
+    ok(/20\d\d/.test(title) && /lesson/.test(title), tag + ": the title is the month and its lesson count: " + title.replace(/\s+/g, " "));
+    const mon0 = await page.$eval('.sm-day[data-day="' + iso(mon) + '"]', (e) => ({ t: e.textContent.replace(/\s+/g, " ").trim(), label: e.getAttribute("aria-label"), clash: e.classList.contains("clash") }));
+    ok(/lessons?/.test(mon0.label) && mon0.clash && /clash/.test(mon0.label), tag + ": Monday's cell counts its lessons and is marked as a clash: " + mon0.label);
+    if (vp === "desktop") ok(/Pupil/.test(mon0.t), tag + ": the desktop cell shows lesson chips: " + mon0.t.slice(0, 50)); else ok(/\d/.test(mon0.t), tag + ": the phone cell shows a count: " + mon0.t);
+    ok(!MONEY.test(await page.textContent("#sc-month")), tag + ": no money word in the month grid");
+    const t1 = await page.textContent("#sc-title"); await page.click("#sc-next"); await page.waitForTimeout(700);
+    const t2 = await page.textContent("#sc-title"); ok(t2 !== t1, tag + ": the arrow moves a month (" + t1.slice(0, 14) + " → " + t2.slice(0, 14) + ")");
+    await page.click("#sc-today"); await page.waitForTimeout(700);
+    ok((await page.textContent("#sc-title")) === t1, tag + ": Today comes back to this month");
+    if (SC) await page.screenshot({ path: path.join(SC, `schedule-month-${vp}-${theme}.png`), fullPage: true });
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tag + ": no sideways scroll");
+    ok(errs.length === 0, tag + ": no script errors" + (errs.length ? " " + errs.join("|") : ""));
+    await page.reload({ waitUntil: "load" }); await page.waitForTimeout(1400);
+    ok(await page.isVisible("#sc-month") && (await page.getAttribute("#sc-v-month", "aria-pressed")) === "true", tag + ": the choice is remembered after a reload");
+    await page.click('.sm-day[data-day="' + iso(mon + 4) + '"]'); await page.waitForTimeout(900);
+    ok(await page.isVisible("#sc-cal") && !(await page.isVisible("#sc-month")), tag + ": tapping a day opens the calendar");
+    if (vp === "phone") ok((await page.$$(".sc-sd.on")).length === 1 && (await page.getAttribute(".sc-sd.on", "data-day")) === iso(mon + 4), tag + ": a phone opens exactly that day");
+    await ctx.close();
+  }
+  { const { ctx, page } = await open(b, { phone: false, url: "tutor-schedule", seed: TUT, cfg: CFG });
+    await page.click("#sc-v-month"); await page.waitForTimeout(700);
+    ok((await page.$$(".sm-day.clash, .sm-w")).length === 0 && (await page.$$(".sm-day")).length >= 28, "a centre-only tutor: the month has no clash marks");
+    ok(await page.evaluate(() => window.__calls.filter((c) => c[0] === "tutor_my_schedule").some((c) => c[1].p_to > c[1].p_from && (new Date(c[1].p_to) - new Date(c[1].p_from)) / 864e5 >= 27)), "the month uses tutor_my_schedule (no new SQL)");
     await ctx.close(); }
   await b.close();
   console.log(fails ? "\n" + fails + " FAILED" : "\nall browser checks passed"); process.exit(fails ? 1 : 0);

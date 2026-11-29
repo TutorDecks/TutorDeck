@@ -18,7 +18,8 @@ function override() {
       q.then = function (res) { return rpc("org_settings_on", { p_org: "o3", p_day: "9999-12-31" }).then(function (r) {
         var s = JSON.parse(JSON.stringify(r.data || {})); s.lessons = s.lessons || {}; s.lessons.timetable_editing = "tutors_direct"; s.lessons.max_changes_per_month = 50;
         s.billing = s.billing || {}; s.billing.deposit = Object.assign({}, s.billing.deposit, { refund_approved_by: "owner" });
-        return res({ data: [{ settings: s }], error: null }); }); };
+        var d = new Date(); var nx = new Date(Date.UTC(d.getFullYear(), d.getMonth() + 1, 1)).toISOString().slice(0, 10);
+        return res({ data: [{ settings: s, effective_from: nx }], error: null }); }); };
       return q;
     };
     c.rpc = function (nm, a) {
@@ -41,17 +42,41 @@ function override() {
     await page.goto(BASE + "org.html?id=o3#lessons", { waitUntil: "load" }); await page.waitForSelector("#f-lessons-max_changes_per_month");
     ok((await page.inputValue("#f-lessons-max_changes_per_month")) === "50", vp + ": 'most changes per tutor per month' shows the saved 50 (the older version says 2)");
     // C: type 0 = no limit and save
-    await page.fill("#f-lessons-max_changes_per_month", "0"); await page.click("#og-save"); await page.waitForTimeout(500);
+    await page.fill("#f-lessons-max_changes_per_month", "0"); ok((await page.$$(".og-grp")).length === 1 && /Applies as soon as you save/.test(await page.textContent('.og-grp[data-group="now"] h3')), vp + ": the lessons tab has one labelled group, 'Applies as soon as you save'");
+    ok((await page.$$("#og-save")).length === 1 && (await page.$$(".og-nav button")).length === 1 && !(await page.$("#og-save-now")) && !(await page.$("#og-save-cycle")), vp + ": exactly ONE Save button on the lessons tab");
+    ok((await page.$$('.og-grp[data-group="now"] #f-lessons-max_changes_per_month')).length === 1 && (await page.$$('.og-grp[data-group="cycle"] #f-lessons-max_changes_per_month')).length === 0, vp + ": a lessons field sits in the 'now' group only");
+    await page.click("#og-save"); await page.waitForTimeout(500);
     ok((await page.evaluate(() => window.__saves.length)) === 2, vp + ": saving writes today's version and a next-cycle version");
     const sv = await page.evaluate(() => window.__saves[0]);
     ok(sv && sv.p_settings.lessons.max_changes_per_month === 0, vp + ": 0 is what is sent (no limit)");
     ok(sv && sv.p_settings.billing.deposit.refund_approved_by === "four_eyes" && /^\d{4}-\d{2}-\d{2}$/.test(sv.p_effective_from) && sv.p_effective_from === new Date().toISOString().slice(0, 10), vp + ": it takes effect today and keeps what applies today for billing (the pending billing change waits for the next cycle)");
     const sv2 = await page.evaluate(() => window.__saves[1]);
     ok(sv2 && sv2.p_settings.billing.deposit.refund_approved_by === "owner" && sv2.p_effective_from.slice(8) === "01" && sv2.p_settings.lessons.max_changes_per_month === 0, vp + ": a second version carries the pending billing change from the next cycle (and the 0)");
-    ok(/billing changes apply from/.test(await page.textContent("#og-msg")), vp + ": the message says which part waits for the next cycle");
+    ok(/^Saved\. Applies now, and to the change waiting for 1 /.test(await page.textContent("#og-msg")), vp + ": ONE confirmation: saved, applies now, and the waiting change was kept");
     // B: the refund dropdown shows the newest saved value
     await page.reload({ waitUntil: "load" }); await page.waitForSelector('[data-step="billing"]'); await page.click('[data-step="billing"]'); await page.waitForSelector("#f-billing-deposit-refund_approved_by");
     ok((await page.inputValue("#f-billing-deposit-refund_approved_by")) === '"owner"', vp + ": 'Refunds are approved by' shows the newest saved value, not the older four-eyes one");
+    ok(/^Starts on 1 /.test(await page.textContent('.og-grp[data-group="cycle"] h3')) && (await page.$$("#og-save")).length === 1 && (await page.$$(".og-nav button")).length === 1, vp + ": the billing tab's group says 'Starts on 1 <next month>' and the tab still has exactly ONE Save");
+    ok((await page.$$('.og-grp[data-group="cycle"] #f-billing-deposit-refund_approved_by')).length === 1 && (await page.$$('.og-grp[data-group="now"] #f-billing-deposit-refund_approved_by')).length === 0, vp + ": a billing field sits in the 'starts next month' group only");
+    ok(/Will change to .+ on 1 /.test(await page.textContent('.og-grp[data-group="cycle"] .og-pending')), vp + ": the field shows 'Will change to X on 1 <month>'");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark")); await page.waitForTimeout(100);
+    const dk = await page.$eval('.og-grp[data-group="cycle"] h3', (e) => { const c = getComputedStyle(e).color.match(/\d+/g).map(Number), b = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number); return { c, b }; });
+    ok(Math.abs((dk.c[0] + dk.c[1] + dk.c[2]) - (dk.b[0] + dk.b[1] + dk.b[2])) > 200, vp + ": dark: group heading contrasts with the background");
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), vp + ": dark: no sideways scroll");
+    if (SC) await page.screenshot({ path: path.join(SC, "org-groups-" + vp + "-dark.png") });
+    await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+    await page.click('[data-step="tutor_pay"]'); await page.waitForSelector(".og-grp");
+    ok((await page.$$("#og-save")).length === 1 && (await page.$$(".og-nav button")).length === 1, vp + ": the tutor pay tab has exactly ONE Save, whatever groups it shows (" + (await page.$$(".og-grp")).length + " group(s))");
+    // a MIXED save on the tutor pay tab: one click, two versions (today's with the 'now' edit only, the 1st's with both), one confirmation
+    if (await page.$("#f-tutor_pay-mode")) await page.selectOption("#f-tutor_pay-mode", '"full"');
+    if (await page.$("#f-tutor_pay-tutors_see_own_pay") && await page.$("#f-tutor_pay-cycle-pay_day")) {
+      await page.evaluate(() => { window.__saves = []; });
+      await page.selectOption("#f-tutor_pay-tutors_see_own_pay", '"monthly_total"'); await page.fill("#f-tutor_pay-cycle-pay_day", "9");
+      await page.click("#og-save"); await page.waitForTimeout(500);
+      const ms = await page.evaluate(() => window.__saves);
+      ok(ms.length === 2 && ms[0].p_settings.tutor_pay.tutors_see_own_pay === "monthly_total" && ms[0].p_settings.tutor_pay.cycle.pay_day !== 9 && ms[1].p_settings.tutor_pay.cycle.pay_day === 9 && ms[1].p_settings.tutor_pay.tutors_see_own_pay === "monthly_total" && ms[1].p_effective_from.slice(8) === "01", vp + ": a mixed save on tutor pay writes today's version (the 'now' edit only) and the 1st's version (both)");
+      ok(/^Saved\. Some changes apply now; the rest start on 1 /.test(await page.textContent("#og-msg")), vp + ": ONE confirmation for a mixed save");
+    } else ok(false, vp + ": tutor pay fields for the mixed save are on the page");
     // I: the tab row scrolls sideways
     await page.setViewportSize(vp === "phone" ? { width: 390, height: 844 } : { width: 560, height: 800 });
     const m = await page.$eval(".og-steps", (e) => ({ sw: e.scrollWidth, cw: e.clientWidth, ox: getComputedStyle(e).overflowX }));

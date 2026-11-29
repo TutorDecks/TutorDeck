@@ -43,9 +43,11 @@ LINE=$(echo "$OUT" | grep '^SEED |' | tail -1)
 echo "$LINE"
 echo "$LINE" | grep -q '^SEED | OK' || fail "post-check line is not OK"
 pass "post-check says SEED | OK"
-for want in 'never-invoiced students=7' 'sibling-families=2' 'deposit-drafts-due=7' 'issued-unpaid-past-due=4' 'part-paid=1' 'credit-family-with-open-invoice=1' 'late-fee-proposals=4' 'left+paid=5' 'waived=1' 'refunds deposit r/a/p/c=1/1/1/1 credit r/a/p/c=1/1/1/1 four-eyes-ready=true' 'class-sessions=1' 'future-unassigned=1' 'settings=fixed/6000/monthly/1000/7/owner/tutors_direct/24'; do
+for want in 'never-invoiced students=7' 'sibling-families=2' 'deposit-drafts-due=7' 'issued-unpaid-past-due=4' 'part-paid=1' 'credit-family-with-open-invoice=1' 'left+paid=5' 'waived=1' 'refunds deposit r/a/p/c=1/1/1/1 credit r/a/p/c=1/1/1/1 four-eyes-ready=true' 'class-sessions=1' 'future-unassigned=1' 'settings=fixed/6000/monthly/1000/7/owner/tutors_direct/24'; do
   echo "$LINE" | grep -qF "$want" || fail "post-check misses: $want"
 done
+# the number of late-fee proposals depends on today's date (how many fee dates have come round), so it is only required to be at least one (the seed itself fails below 1)
+echo "$LINE" | grep -qE 'late-fee-proposals=[1-9]' || fail "post-check misses: at least one late-fee proposal"
 pass "post-check counts per category"
 AFTER=$(fp)
 OUT2=$(runseed); echo "$OUT2" | grep -q '^SEED | OK' || fail "second run: post-check not OK"

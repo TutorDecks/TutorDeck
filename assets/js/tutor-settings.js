@@ -162,6 +162,7 @@
   }
 
   function init() {
+    try { if (window.Menus && $("ts-back-label")) $("ts-back-label").textContent = window.Menus.lessonsLabel(TL.roleMode()); } catch (e) {}   // UX2
     $("tp-card").addEventListener("submit", saveProfile);
     $("pw-card").addEventListener("submit", changePassword);
     $("tp-centre").addEventListener("change", function () { say("tp-msg", ""); cur = null; fill(); });

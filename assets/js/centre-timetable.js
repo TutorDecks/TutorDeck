@@ -74,6 +74,7 @@
   function draw(res) {
     lastRes = res; today = res.today;
     $("tt-past").hidden = !(res.can_edit && window.CentrePastLessons);
+    if (window.CentrePastLessons && window.CentrePastLessons.enabled && orgId) window.CentrePastLessons.enabled(orgId).then(function (on) { if (!on) { $("tt-past").hidden = true; var sp = $("sl-past"); if (sp) sp.hidden = true; } });   // F4: limit 0 = the buttons go away
     var r = TT.range(state.view, state.anchor);
     drawTutors(res.tutors); drawStudents(res.students, res.students_more); drawBranches(res.branches);
     controls();

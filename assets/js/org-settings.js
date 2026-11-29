@@ -157,6 +157,9 @@
       { path: "billing.deposit.refund_approved_by", keywords: ["approve refund", "four eyes", "two people", "second approver", "who approves", "credit refund"], keywords: ["approve refund", "four eyes", "two people", "second approver", "who approves", "credit refund"], label: "Refunds are approved by", type: "select", options: [
         o("owner", "The owner"), o("staff", "Any staff member who handles that kind of refund"), o("four_eyes", "Someone other than the person who asked")],
         help: "Deposit refunds are handled by the owner and staff who issue invoices; refunds of family credit by the owner and staff who record payments. A refund is paid and recorded only after it is approved. “Someone other than the person who asked” needs a second approver: it can be chosen only while the centre has the owner, a staff member who issues invoices and a staff member who records payments, all switched on. If one of them is later removed, switched off or loses that permission, TutorDeck changes this back to “The owner” and tells the owner." },
+      { path: "billing.deposit.refund_started_by", keywords: ["start refund", "ask refund", "who can refund", "release deposit", "request refund"], parent: ["billing.deposit.mode"], label: "Who can start a deposit refund", type: "select", show: depOn, options: [
+        o("owner", "Only the owner"), o("issue_invoices", "The owner and staff who issue invoices"), o("record_payments", "The owner and staff who record payments")],
+        help: "Starting a refund means asking to release a student's deposit (refund, keep or set off). Who then approves it is the next question, and stays as you set it. Changes apply from today." },
       { type: "group", label: "Late fees", keywords: ["late fee", "overdue", "penalty", "unpaid", "fine"], help: LATE_HELP },
       { path: "billing.late_fee.enabled", keywords: ["overdue", "penalty", "unpaid", "fine", "charge for late payment", "late payment"], keywords: ["overdue", "penalty", "unpaid", "fine", "charge for late payment", "late payment"], label: "Late fee", type: "toggle" },
       { path: "billing.late_fee.repeat", keywords: ["overdue", "penalty", "recurring", "monthly", "once"], parent: ["billing.late_fee.enabled"], keywords: ["overdue", "penalty", "recurring", "monthly", "once"], parent: ["billing.late_fee.enabled"], label: "How often", type: "select", show: lfOn, options: [
@@ -340,7 +343,7 @@
         proration: "by_remaining", sibling_discount: { type: "none", percent_bp: 1000, fixed_cents: 500 }, adhoc_discounts: true,
         one_off_fees: { registration_cents: 0, deposit_cents: 0, materials_cents: 0 }, trials: { charged: false },
         deposit: { mode: "none", percent_bp: 5000, taxable: false, due: "with_first_invoice", waived_by: "owner", top_up: false, release: "admin_decides",
-          forfeit_notice_days: 0, set_off_unpaid: false, final_month: false, refund_approved_by: "owner" },
+          forfeit_notice_days: 0, set_off_unpaid: false, final_month: false, refund_approved_by: "owner", refund_started_by: "issue_invoices" },
         late_fee: { enabled: false, repeat: "once", type: "fixed", amount_cents: 1000, percent_bp: 500, after_days: 7, cap_cents: 0, show_as: "own_invoice", waived_by: "owner" } },
       invoicing: { grouping: "family", generate: { mode: "day_of_month", day: 1, days_before: 7 }, due_days: 7, review_before_sending: true,
         delivery: { share_link: true },
@@ -481,6 +484,9 @@
 
   // Billing, invoicing, payments and pay changes apply from the next billing cycle (1st of next month);
   // everything else applies today. Issued invoices are never rewritten either way.
+  // B9-SET (owner, 2026-11-29): the invoice run reads the settings in force on the day a draft is CREATED (never those of the invoice month's 1st);
+  // db/migration_b9_set.sql. tests/org-settings.test.js checks this sentence and the migration agree.
+  var APPLIES_NOTE = "Billing and invoicing settings apply to every invoice created from the day they start. Invoices already issued never change, and each lesson keeps the price it was marked with.";
   var CYCLE_SECTIONS = ["billing", "invoicing", "payments", "tutor_pay"];
   // Exception: who may see their own pay is a process rule, read as of TODAY by the database (tutor_my_pay_*), so it takes effect at once.
   function cycleView(sec, k) {
@@ -515,6 +521,71 @@
   }
 
 
+  // ---- Two groups on the settings page (owner, 2026-11-29): "applies as soon as you save" and "starts on the 1st of next month", each saved on its own.
+  // The group of a field is decided by the SAME cycle rule as above (its first path segment is a CYCLE_SECTION, except tutor_pay.tutors_see_own_pay).
+  function fieldGroup(path) {
+    if (!path) return null;
+    if (path === "tutor_pay.tutors_see_own_pay") return "now";
+    return CYCLE_SECTIONS.indexOf(path.split(".")[0]) > -1 ? "cycle" : "now";
+  }
+  // Split a step's field list in two. A heading or note (no path) goes with the field that follows it (the last group seen when nothing follows).
+  function splitFields(fields) {
+    var out = { now: [], cycle: [] }, pend = [], last = "now";
+    (fields || []).forEach(function (f) {
+      if (!f.path) { pend.push(f); return; }
+      var g = fieldGroup(f.path); pend.forEach(function (h) { out[g].push(h); }); pend = []; out[g].push(f); last = g;
+    });
+    pend.forEach(function (h) { out[last].push(h); });
+    return out;
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  // `base` with the draft's values for ONE group copied in. now = every section that is not a cycle section, plus tutor_pay.tutors_see_own_pay; cycle = the cycle sections (minus that one field).
+  function applyGroup(base, draft, group) {
+    var o = clone(base || {});
+    Object.keys(draft).forEach(function (k) {
+      var cyc = CYCLE_SECTIONS.indexOf(k) > -1;
+      if (k === "tutor_pay") {
+        if (group === "now") { if (draft.tutor_pay && "tutors_see_own_pay" in draft.tutor_pay) { o.tutor_pay = o.tutor_pay || {}; o.tutor_pay.tutors_see_own_pay = clone(draft.tutor_pay.tutors_see_own_pay); } }
+        else { var keep = o.tutor_pay && o.tutor_pay.tutors_see_own_pay; o.tutor_pay = clone(draft.tutor_pay); if (keep === undefined) delete o.tutor_pay.tutors_see_own_pay; else o.tutor_pay.tutors_see_own_pay = keep; }
+      } else if ((group === "cycle") === cyc) o[k] = clone(draft[k]);
+    });
+    return o;
+  }
+  // Versions to write for one group's Save button (never a mix). latest = the newest saved version, latestFrom = its start date, inForce = what applies today.
+  //  now:   today's rules + the draft's "now" values; and, when a later version is already waiting, that one too (so the pending change does not undo it on the 1st).
+  //  cycle: the newest version + the draft's "next month" values, starting on the 1st of next month.
+  function groupPlan(group, latest, latestFrom, inForce, draft, todayISO) {
+    if (group === "cycle") return [{ settings: applyGroup(latest, draft, "cycle"), effective: nextCycle(todayISO) }];
+    var plan = [{ settings: applyGroup(inForce || latest, draft, "now"), effective: todayISO }];
+    if (latestFrom && latestFrom > todayISO) plan.push({ settings: applyGroup(latest, draft, "now"), effective: latestFrom });
+    return plan;
+  }
+  // ONE Save per tab (owner, 2026-11-29): the "now" part first (today's version, plus the waiting version when there is one), then the "next month" part on the 1st,
+  // built on top of the newest of those so both survive. A part with no change writes nothing. Values are never mixed: the today version carries no next-month edit.
+  function tabPlan(latest, latestFrom, inForce, draft, todayISO) {
+    var plan = [], base = latest, baseFrom = latestFrom;
+    if (groupChanged("now", latest, draft)) {
+      plan = groupPlan("now", latest, latestFrom, inForce, draft, todayISO);
+      base = plan[plan.length - 1].settings; baseFrom = plan[plan.length - 1].effective;
+    }
+    if (groupChanged("cycle", latest, draft)) {
+      var nxt = nextCycle(todayISO), later = { settings: applyGroup(base, draft, "cycle"), effective: nxt };
+      if (plan.length && baseFrom === nxt) plan.pop();      // the waiting version starts the same day: the next-month version already carries it
+      plan.push(later);
+    }
+    return plan;
+  }
+  function groupChanged(group, saved, draft) {
+    return JSON.stringify(applyGroup(saved, draft, group)) !== JSON.stringify(saved);
+  }
+  // "Will change to X on 1 Dec" next to a field: the newest version starts later than today and holds a different value than the one in force.
+  function pendingValue(f, inForce, latest, latestFrom, todayISO) {
+    if (!f.path || !latestFrom || latestFrom <= todayISO || !inForce) return null;
+    var a = get(inForce, f.path), b = get(latest, f.path);
+    return JSON.stringify(a) === JSON.stringify(b) ? null : { value: b, from: latestFrom };
+  }
+  function shortDay(iso) { var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; return (+iso.slice(8)) + " " + m[+iso.slice(5, 7) - 1]; }
+
   // Four-eyes refund approval needs a SECOND person. Same rule as org_four_eyes_status() in db/migration_centre_credit_undo.sql (the database enforces it; this
   // only explains it before a save): an active owner, plus active staff who issue invoices (deposit refunds) and active staff who record payments (credit refunds).
   // `members` = rows of memberships ({ role, status, permissions, user_id }). A pending invite (no user yet) or a switched-off account doesn't count.
@@ -543,5 +614,5 @@
   }
 
   return { SCHEMA_VERSION: SCHEMA_VERSION, STAFF_PERMISSIONS: STAFF_PERMISSIONS, STEPS: STEPS, defaults: defaults, withDefaults: withDefaults,
-    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
+    get: get, set: set, validate: validate, isVisible: isVisible, visibleOptions: visibleOptions, effectiveFrom: effectiveFrom, savePlan: savePlan, fieldGroup: fieldGroup, splitFields: splitFields, groupPlan: groupPlan, tabPlan: tabPlan, groupChanged: groupChanged, applyGroup: applyGroup, pendingValue: pendingValue, shortDay: shortDay, nextCycle: nextCycle, APPLIES_NOTE: APPLIES_NOTE, display: display, fourEyes: fourEyes, CYCLE_SECTIONS: CYCLE_SECTIONS };
 });

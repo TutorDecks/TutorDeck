@@ -17,6 +17,7 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 - Other centres' data: the export is for your centre only.
 - Google calendar ids, mail-provider message ids and payment-proof file paths.
 - Payout account numbers and holder names, unless the owner ticked "include full payout numbers" (masked as •••••1234 otherwise).
+- **Audit log** (`audit_log`): The audit log is TutorDeck's own tamper-evident record of who changed what. It holds copies of whole rows and login ids, and it is never put in a file you can edit; ask TutorDeck support if you need to see it.
 - **Invoice share links** (`centre_invoice_share`): Invoice share links. Anyone holding one link can read that invoice, so the links are never put in a file.
 - **In-app notices** (`org_notifications`): In-app notices addressed to individual users. They are not business records and name login accounts.
 - **Import bookkeeping** (`import_items`): The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv.
@@ -73,7 +74,6 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 | `fee_plans.csv` | `org_plans` | TutorDeck fee plans |
 | `monthly_fee_records.csv` | `platform_fee_snapshots` | Monthly TutorDeck fee records |
 | `support_access.csv` | `support_access_grants` | Support access |
-| `audit_log.csv` | `audit_log` | Audit log |
 
 ## `centre_profile.csv` — Centre profile
 
@@ -929,19 +929,4 @@ Each time you let TutorDeck support look at your data, and until when.
 | `expires_at` | Access ended or ends (UTC). |
 | `revoked_at` | When it was withdrawn (UTC). |
 | `created_at` | When the row was created (UTC). |
-
-## `audit_log.csv` — Audit log
-
-Who changed what and when. Passwords, links, billing-provider ids, payout numbers and login ids are removed from the before/after copies.
-
-| Column | Meaning |
-|---|---|
-| `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
-| `at` | When (UTC). |
-| `actor` | Who did it (the person's name; "Former member" if they have since left the centre). |
-| `action` | insert, update, delete or a named action. |
-| `table_name` | The table changed. |
-| `row_id` | The id of the row changed. |
-| `before` | The row before the change (structured text, secrets removed). |
-| `after` | The row after the change (structured text, secrets removed). |
 

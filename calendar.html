@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Calendar · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=359">
+<link rel="stylesheet" href="assets/css/app.css?v=364">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .cal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -93,6 +93,11 @@
   .is-centre .ce-s{color:var(--muted)}
   .is-clash{outline:2px solid var(--owed);outline-offset:-2px;border-color:var(--owed)}
   .ce-warn{color:var(--owed);font-weight:900;margin-left:3px}
+  /* UX2: an own lesson that overlaps a centre lesson: amber (the warning colour), never red (red is an own double-booking) */
+  .is-cclash{outline:2px solid var(--warn);outline-offset:-2px;border-color:var(--warn)}
+  .ce-cwarn{color:var(--warn);font-weight:900;margin-left:3px}
+  .ag-cw{color:var(--warn);font-weight:700;font-size:12px}
+  .ag-row.is-cclash{border-color:var(--warn)}
 
   .cal-empty{padding:30px 20px;text-align:center;color:var(--muted);font-size:13.5px}
 
@@ -122,6 +127,7 @@
   .cal-chip.is-centre{background:rgba(100,116,139,.12);border-color:#64748B;color:var(--ink)}
   .cal-chip.is-centre.is-cancel{text-decoration:line-through;color:var(--muted)}
   .cal-chip.is-clash{border-color:var(--owed);box-shadow:inset 0 0 0 1px var(--owed)}
+  .cal-chip.is-cclash{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
   .cal-chip.is-exam{background:rgba(180,67,47,.10);border-color:var(--owed);border-left-style:solid;color:#8a2f22;font-weight:700}
   .cal-more{font-size:10px;color:var(--muted);margin-top:2px;font-weight:600}
 
@@ -356,7 +362,7 @@
       margin-left:0;font-size:13.5px;font-weight:700}
   }
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=359">
+<link rel="stylesheet" href="assets/css/dark.css?v=364">
 </head>
 <body>
 <div id="view">
@@ -438,14 +444,14 @@
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="assets/js/config.js?v=359"></script>
-<script src="assets/js/supabase.js?v=359"></script>
-<script src="assets/js/menus.js?v=359"></script>
-<script src="assets/js/org-current.js?v=359"></script>
-<script src="assets/js/org-scope.js?v=359"></script>
-<script src="assets/js/app.js?v=359"></script>
-<script src="assets/js/gcal-core.js?v=359"></script>
-<script src="assets/js/tutor-calendar-core.js?v=359"></script>
-<script src="assets/js/calendar.js?v=359"></script>
+<script src="assets/js/config.js?v=364"></script>
+<script src="assets/js/supabase.js?v=364"></script>
+<script src="assets/js/menus.js?v=364"></script>
+<script src="assets/js/org-current.js?v=364"></script>
+<script src="assets/js/org-scope.js?v=364"></script>
+<script src="assets/js/app.js?v=364"></script>
+<script src="assets/js/gcal-core.js?v=364"></script>
+<script src="assets/js/tutor-calendar-core.js?v=364"></script>
+<script src="assets/js/calendar.js?v=364"></script>
 </body>
 </html>

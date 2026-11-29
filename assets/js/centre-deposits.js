@@ -59,7 +59,7 @@
     if (CD.isMissing(err)) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Not switched on yet</h2><p class="cm-note">Deposits need <b>db/migration_centre_deposits.sql</b> run first.</p></div>'; return; }
     var m = (err && err.message) || "";
     if (/NOT_FOUND/.test(m)) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Centre not available</h2><p class="cm-note">This centre doesn’t exist, or you aren’t an owner or staff member there.</p></div>'; return; }
-    if (/NOT_ALLOWED/.test(m) && !data) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Deposits aren’t switched on for your account</h2><p class="cm-note">Ask the centre owner to give you the “Record payments” or “View revenue” permission.</p></div>'; return; }
+    if (/NOT_ALLOWED/.test(m) && !data) { $("cm-dep").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Deposits aren’t switched on for your account</h2><p class="cm-note">Ask the centre owner to give you the “Record payments”, “View revenue” or “Issue invoices” permission (invoice staff can use this tab when the centre lets them start deposit refunds).</p></div>'; return; }
     UI.say(CD.errorText(err), true);
   }
   async function detectOwner() {

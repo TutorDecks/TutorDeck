@@ -108,7 +108,7 @@
         : '<p class="cs-note" style="margin:0 0 8px">No tutor assigned yet.</p>';
       if ((tut.history || []).length) h += '<p class="hist">Before: ' + esc(tut.history.slice(0, 3).map(function (x) { return x.name + (x.until ? " until " + fmtDate(x.until) : ""); }).join(" · ")) + '</p>';
       if (tut.can_edit) h += '<button class="btn" type="button" id="tt-edit">' + ((tut.assigned || []).length ? 'Change tutors' : 'Assign tutors') + '</button>' +
-        (window.CentrePastLessons ? ' <button class="btn" type="button" id="tt-past">Add past lessons</button>' : '');
+        (window.CentrePastLessons ? ' <button class="btn" type="button" id="tt-past" hidden>Add past lessons</button>' : '');
       else h += '<p class="cs-note">Only people who manage the timetable can change this.</p>';
       if (msg) h += '<p class="cs-note" role="status" style="margin-top:6px">' + esc(msg) + '</p>';
     }
@@ -122,6 +122,7 @@
       if (tut.can_link) h += '<button class="btn" type="button" id="tl-edit">' + (tut.online_link ? 'Change link' : 'Set link') + '</button>';
     }
     box.innerHTML = h;
+    var pb = box.querySelector("#tt-past"); if (pb && window.CentrePastLessons.enabled) window.CentrePastLessons.enabled(orgId).then(function (on) { if (on) pb.hidden = false; });   // F4: shown only when the centre has it on
     var f = box.querySelector("#tt-link") || box.querySelector("[data-tid]"); if (f && tutEdit) f.focus();
   }
   async function tutAct(e) {

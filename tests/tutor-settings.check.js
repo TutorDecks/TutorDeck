@@ -182,11 +182,11 @@ const centreTutor = (n) => ({ role: { memberships: [{ role: "tutor", status: "ac
   // the solo /settings stays closed to tutor-only; a solo login is unaffected
   { const { ctx, page } = await open(b, "desktop", "light", centreTutor(0), "settings");
     ok(/\/tutor$/.test(page.url()), "/settings still redirects a tutor-only login to My lessons (" + page.url().replace(BASE, "/") + ")");
-    ok(await page.isVisible('a.tt-set[href="tutor-settings"]'), "My lessons links to the settings page");
+    ok(await page.isVisible('a.tt-set[href="tutor-settings"]') && (await page.textContent("a.tt-set")).trim() === "More settings", "My lessons links to the settings page, labelled More settings (UX2)");
     await page.click("a.tt-set"); await page.waitForTimeout(800); ok(/\/tutor-settings$/.test(page.url()), "the link opens it"); await ctx.close(); }
   { const { ctx, page } = await open(b, "phone", "light", centreTutor(4), "home");
     const sheet = await page.$$eval("#tl-sheet a", (e) => e.map((x) => x.textContent.trim().replace(/\s+/g, " ")));
-    ok(!sheet.some((s) => /My tutor profile/.test(s)) && /My lessons/.test(sheet[0]) && sheet.filter((s) => /^Settings/.test(s)).length === 1, "UX1: a 'both' login in their solo organisation has ONE centre entry (My lessons) and the solo Settings in More, no 'My tutor profile': " + sheet.join(" | ")); await ctx.close(); }
+    ok(!sheet.some((s) => /My tutor profile/.test(s)) && /My centre lessons/.test(sheet[0]) && sheet.filter((s) => /^Settings/.test(s)).length === 1, "UX1: a 'both' login in their solo organisation has ONE centre entry (My centre lessons) and the solo Settings in More, no 'My tutor profile': " + sheet.join(" | ")); await ctx.close(); }
   { const { ctx, page } = await open(b, "desktop", "light", { role: { memberships: [{ org_id: "o1", user_id: "u1", role: "owner", status: "active", organisations: { id: "o1", kind: "solo", trading_name: "Mei" } }] }, profiles: [] }, "home");
     const nav = await page.$$eval(".tn-links a", (e) => e.map((x) => x.textContent.trim()));
     ok(nav.join(",") === "Home,Schedule,Students,Money" && !/tutor/.test(page.url()), "a plain solo login is unchanged"); await ctx.close(); }
