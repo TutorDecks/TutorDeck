@@ -12,6 +12,7 @@ const LINKP = fs.readFileSync(require.resolve("../db/migration_tutor_link_propos
 const OWN = fs.readFileSync(require.resolve("../db/migration_tutor_own_lessons.sql"), "utf8");   // T6 step 2: the validator that knows the tutor-editing options
 const CREDITS = fs.readFileSync(require.resolve("../db/migration_makeup_credits.sql"), "utf8");   // T18 step 4: the validator that knows the make-up credit options   // T6 step 2: the validator that knows the tutor-editing options
 const PAST = fs.readFileSync(require.resolve("../db/migration_past_lessons.sql"), "utf8");
+const LEAVE = fs.readFileSync(require.resolve("../db/migration_leave_centre.sql"), "utf8");   // T24c.5: the validator that also knows the two tutors.* leave settings
 const B9FIX = fs.readFileSync(require.resolve("../db/migration_b9_fix.sql"), "utf8");   // B9-FIX D1: the validator that also knows billing.deposit.refund_started_by   // T3.10: the validator that knows lessons.backfill_allowed_days
 const PAYOUT_SQL = fs.readFileSync(require.resolve("../db/migration_payout_permission.sql"), "utf8");
 
@@ -714,4 +715,25 @@ test("T6.5: the new fields have labels and help, are built (not soon), and show 
   const tutorsOwn = S.STEPS.flatMap((s) => s.fields).find((f) => f.path === "lessons.timetable_editing");
   assert.ok(!(tutorsOwn.soonOptions || []).length && tutorsOwn.options.some((x) => x[0] === "tutors_direct"), "tutors editing their own lessons is a built option, not 'soon'");
   assert.match(field("tutors.may_contact_parents").help, /assigned to that tutor/);
+});
+
+test("T24c.5: a tutor leaving is a centre setting: the form and the database have the same values, the defaults are the owner's, every value is accepted and every bad one refused", () => {
+  const n = field("tutors.leave_min_notice_days"), p = field("tutors.leave_requires_pay_settled");
+  assert.ok(n && p && !n.soon && !p.soon, "both built, not marked soon");
+  const m = LEAVE.match(/\{tutors,leave_requires_pay_settled\}' not in \(([^)]*)\)/);
+  assert.ok(m, "the validator checks the pay rule");
+  const sql = m[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1)).sort();
+  assert.deepEqual(p.options.map((x) => x[0]).sort(), sql);
+  assert.deepEqual(sql, ["block", "warn"]);
+  assert.match(LEAVE, /\('\{tutors,leave_min_notice_days\}', 0, 365,/, "the database range is 0-365 like the form");
+  assert.equal(S.get(S.defaults(), "tutors.leave_min_notice_days"), 0);
+  assert.equal(S.get(S.defaults(), "tutors.leave_requires_pay_settled"), "warn");
+  assert.ok(LEAVE.includes("refund_approved_by") && LEAVE.includes("refund_started_by"), "the cumulative validator still carries b9_fix's rules");
+  const d = () => S.defaults();
+  for (const v of ["warn", "block"]) { const s = d(); s.tutors.leave_requires_pay_settled = v; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], v); }
+  for (const v of [0, 1, 7, 365]) { const s = d(); s.tutors.leave_min_notice_days = v; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], String(v)); }
+  for (const v of [-1, 366, 1.5, "7"]) { const s = d(); s.tutors.leave_min_notice_days = v; assert.ok(S.validate(s).some((x) => /Notice for a tutor leaving/.test(x)), String(v)); }
+  { const s = d(); s.tutors.leave_requires_pay_settled = "maybe"; assert.ok(S.validate(s).some((x) => /pay unsettled/.test(x))); }
+  { const s = d(); delete s.tutors; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], "settings saved before this stay valid"); }
+  assert.ok(S.fieldGroup("tutors.leave_min_notice_days") === "now" && S.fieldGroup("tutors.leave_requires_pay_settled") === "now", "a process rule: it applies today, not from next month");
 });

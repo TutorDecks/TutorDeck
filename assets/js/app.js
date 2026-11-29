@@ -308,7 +308,7 @@ window.TL = (function () {
     try {
       var m = await window.sb.from("memberships").select("role,status,organisations(kind)").eq("user_id", UID).eq("status", "active");
       if (m.error) { setRole("solo"); return "solo"; }                     // organisation tables not installed here (yet)
-      var tutor = (m.data || []).some(function (r) { return r.role === "tutor" && r.organisations && r.organisations.kind === "centre"; });
+      var tutor = (m.data || []).some(function (r) { return r.status === "active" && r.role === "tutor" && r.organisations && r.organisations.kind === "centre"; });   // T24c.5: an ENDED membership is never a centre tutor
       var mode = "solo";
       if (tutor) {
         var st = await window.sb.from("students").select("id", { count: "exact", head: true });

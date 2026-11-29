@@ -42,6 +42,17 @@ test("docs/orchestrator/dev-apply-pack-b10.sql is up to date, is DEV-only and ca
   assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b/i);
 });
 
+test("docs/orchestrator/dev-apply-pack-leave-centre.sql is up to date, is DEV-only and carries migration_leave_centre verbatim", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-leave-centre.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-leave-centre.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-leave-centre.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  assert.ok(sql.includes(fs.readFileSync(path.join(__dirname, "../db/migration_leave_centre.sql"), "utf8").trim()), "the migration is in the pack verbatim");
+  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b/i);
+  assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-leave-centre.md")));
+});
+
 test("b9 pack: the can_start marker names centre_deposit_start_rule (where the text really lives)", () => {
   const fs = require("fs");
   const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b9.sql"), "utf8");

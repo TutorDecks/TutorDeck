@@ -290,6 +290,7 @@
     wire(); controls();
     window.CentreSlots.init(orgId, { lessonsChanged: function () { stale = true; }, showLessons: function () { state.anchor = today || localToday(); state.view = "next14"; stale = false; showMode("lessons"); started = true; state.page = 1; load(); } });
     if (q.get("mode") === "slots") { started = false; showMode("slots", true); } else { started = true; load(); }
+    if (window.LeaveCentre) window.LeaveCentre.needsCard(orgId, $("tt-needs"));          // T24c.5: lessons and slots that lost their tutor because someone is leaving
   }
   TL.requireAuth("centre-timetable", init);
 })();

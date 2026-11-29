@@ -159,6 +159,7 @@
     fill();
     $("tp-card").style.display = ""; $("pw-card").style.display = ""; $("ts-out").style.display = "";
     $("pw-both").style.display = (TL.roleMode && TL.roleMode() === "both") ? "" : "none";
+    if (window.LeaveCentre) window.LeaveCentre.tutorCard($("lv-card"));          // T24c.5: ask to leave a centre / see the last day you were given
   }
 
   function init() {

@@ -40,6 +40,9 @@ module.exports = async function (req, res) {
     if (!dry || !J.validMonth(m)) return L.send(res, 400, { error: "month" });
     month = m;
   }
+  // T24c.5: end the memberships of tutors whose last day has passed (the database changes only a status; never a lesson, a payment or any money). A failure here
+  // never stops the fee job, and the People list, the Timetable and the tutor's own page do the same check when they are opened.
+  if (!dry) { try { const f = await B.svc("POST", "rpc/td_leave_flip_due", {}); if (!f.ok && f.status !== 404) console.error("billing-cron leave flip", f.status); } catch (e) { console.error("billing-cron leave flip", e && e.message); } }
   const counted = J.prevMonthStart(month);
   const out = { month, counted_month: counted, dry, centres: [], failed: 0 };
 

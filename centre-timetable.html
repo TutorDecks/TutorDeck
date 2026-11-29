@@ -66,6 +66,7 @@
   .tt-pager .btn[disabled]{opacity:.45;cursor:default}
   .tt-note{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
   .tt-past-off{margin:2px 0 10px}
+  #tt-needs:empty{display:none}
   #sl-bar .tt-past-off{flex-basis:100%;margin:0}
   .tt-block{padding:28px 20px;text-align:center}
   .tt-wrap[hidden],.tt-pager[hidden],.tt-find[hidden],.tt-sel[hidden],.tt-clear[hidden]{display:none}
@@ -170,6 +171,7 @@
 </head>
 <body>
 <div id="view" data-page="centre-timetable">
+  <div id="tt-needs"></div>
   <div class="seg tt-seg tt-mode" id="tt-mode" role="group" aria-label="Show">
     <button type="button" data-m="lessons" class="on" aria-pressed="true">Lessons</button>
     <button type="button" data-m="slots" aria-pressed="false">Weekly slots</button>
@@ -281,6 +283,8 @@
 <script src="assets/js/centre-past-lessons-core.js?v=367"></script>
 <script src="assets/js/centre-past-lessons.js?v=367"></script>
 <script src="assets/js/centre-slots.js?v=367"></script>
+<script src="assets/js/leave-centre-core.js?v=367"></script>
+<script src="assets/js/leave-centre.js?v=367"></script>
 <script src="assets/js/centre-timetable.js?v=367"></script>
 </body>
 </html>
