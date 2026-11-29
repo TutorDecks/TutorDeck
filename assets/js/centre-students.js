@@ -155,7 +155,7 @@
     html += '<div class="cs-h">Details</div><div class="cs-facts">' +
       '<div><span>Status</span><span>' + (s.ended ? 'Ended' : 'Active') + (s.end_date ? ' · ' + esc(CS.endNote(s, today, function (d) { return fmtDate(d); })) : '') + '</span></div>' +
       (s.level ? '<div><span>Level</span><span>' + esc(s.level) + '</span></div>' : '') +
-      (s.household ? '<div><span>Family</span><span>' + esc(s.household.name) + '</span></div>' : '') +
+      (s.household ? '<div><span>Family</span><span>' + (window.CentreFamilies ? '<button type="button" class="cs-link fm-chip" data-family="' + esc(s.household.id) + '">' + esc(s.household.name) + ' ›</button>' : esc(s.household.name)) + '</span></div>' : '') +
       ((s.subjects || []).length ? '<div><span>Subjects</span><span>' + esc(s.subjects.join(", ")) + '</span></div>' : '') +
       (s.notes ? '<div><span>Notes</span><span>' + esc(s.notes) + '</span></div>' : '') + '</div>';
     if (s.trial) html += '<p class="cs-trial">Has a trial lesson in the last 30 days. To change it, open the lesson in Attendance.</p>';
@@ -181,6 +181,7 @@
     html += '<div class="cs-cr" id="cs-cr" aria-live="polite"></div>';          // make-up credits (T18-4): a small chip, only for people who may see credits
     html += '<div class="cs-acts"><button class="btn btn-primary" type="button" id="cs-edit">Edit details</button>' +
       '<button class="btn" type="button" id="cs-sibling">Add a brother or sister</button>' +
+      (window.CentreFamilies && s.household ? '<button class="btn" type="button" id="cs-movefam">Move to another family…</button>' : '') +
       (s.ended || s.end_date ? '<button class="btn" type="button" id="cs-back">Bring back</button>' : '') +
       (!s.ended ? '<button class="btn" type="button" id="cs-disc">' + (s.end_date ? 'Change end date' : 'Discontinue…') + '</button>' : '') + '</div>';
     $("cs-sb").innerHTML = html;
@@ -285,10 +286,12 @@
     $("cs-sb").addEventListener("click", function (e) {
       if (e.target.closest && e.target.closest("#cs-tut")) { tutAct(e); return; }
       var sib = e.target.closest("[data-sib]"); if (sib) { showStudent(sib.dataset.sib); return; }
+      var fam = e.target.closest("[data-family]"); if (fam && window.CentreFamilies) { CentreFamilies.openFamily(fam.dataset.family, fam); return; }
       if (!cur) return;
       var id = e.target.id;
       if (id === "cs-edit") openForm("edit", cur, null);
       else if (id === "cs-sibling") openForm("add", null, cur.household && cur.household.id);
+      else if (id === "cs-movefam") CentreFamilies.openMove({ id: cur.id, name: cur.name }, cur.household && cur.household.id);
       else if (id === "cs-disc") openEnd(cur);
       else if (id === "cs-back") bringBack(cur);
     });
@@ -300,8 +303,9 @@
       var d = $("ce-date").value; if (!d) { say("ce-msg", "Pick the last day of lessons."); return; }
       if (await saveEnd(d)) afterEnd(endFor.id, endFor.name + (d < today ? " discontinued" : " will stop after " + fmtDate(d)));
     });
+    var famOpen = function () { var a = $("fm-sheet"), b = $("fm-dlg"); return !!((a && a.classList.contains("on")) || (b && b.classList.contains("on"))); };   // the Families sheet sits on top: Escape closes that first
     document.addEventListener("keydown", function (e) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || famOpen()) return;
       if ($("cs-form").classList.contains("on")) closeForm();
       else if ($("cs-end").classList.contains("on")) $("cs-end").classList.remove("on");
       else if ($("cs-sheet").classList.contains("on")) closeSheet();
@@ -322,6 +326,11 @@
     orgId = id;
     if (["active", "ended", "trial", "all"].indexOf(q.get("f")) >= 0) state.filter = q.get("f");
     wire(); tabs(); load();
+    if (window.CentreFamilies) {                                                                         // family tools: a button with the number of "possibly the same" hints
+      CentreFamilies.init(orgId, { onChange: function () { load(); if (cur) showStudent(cur.id); },
+        onHints: function (n) { var b = $("cs-fam-n"); if (b) { b.hidden = !n; b.textContent = n; } } });
+      $("cs-families").addEventListener("click", function (e) { CentreFamilies.open(e.currentTarget); });
+    }
   }
   TL.requireAuth("centre-students", init);
 })();
