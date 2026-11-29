@@ -13,7 +13,7 @@ Nothing in this file has been run on LIVE or DEV. Everything below was rehearsed
 
 ## 1. What is being shipped, in one paragraph
 
-LIVE has the pre-organisation schema (`db/baseline_2026-11.sql`: 9 tables). 51 migrations take it to the current `dev`. They run as **one pack, in one transaction** (`docs/orchestrator/live-apply-pack.sql`, 1.4 MB): if anything is wrong, nothing is kept. Every login becomes a "solo organisation of one" and every existing solo tutor is marked **grandfathered** (no 5-student limit). No student, lesson, slot, invoice, exam or material row is deleted or changed except for a new `org_id` / household link, and the pack proves the counts did not change. The code that uses the new tables goes live later (8 Dec); the migrations are built so the OLD production code keeps working on the migrated database in between (proved at database level in section 4; proved in the browser by the smoke test in section C).
+LIVE has the pre-organisation schema (`db/baseline_2026-11.sql`: 9 tables). 51 migrations take it to the current `dev`. They run as **one pack, in one transaction** (`docs/orchestrator/live-apply-pack.sql`, 1.8 MB): if anything is wrong, nothing is kept. Every login becomes a "solo organisation of one" and every existing solo tutor is marked **grandfathered** (no 5-student limit). No student, lesson, slot, invoice, exam or material row is deleted or changed except for a new `org_id` / household link, and the pack proves the counts did not change. The code that uses the new tables goes live later (8 Dec); the migrations are built so the OLD production code keeps working on the migrated database in between (proved at database level in section 4; proved in the browser by the smoke test in section C).
 
 ## 2. THE MIGRATION LIST (what LIVE lacks, in the order the tests prove)
 
@@ -149,7 +149,7 @@ Also proved: the pack is refused on a second run, on a baseline that has a demo 
 `bash tests/sql/run.sh` (all migrations in order, twice, undo checks) also passes on this branch: 1 m 50 s.
 
 **Not proved by the rehearsal (honest list):**
-1. The real Supabase platform: its real `auth` schema, Postgres version, `rls_auto_enable` event trigger, role ownership, statement timeout, the SQL editor's paste limit. A 1.4 MB paste has never been tried. → section A5 and A6 cover this.
+1. The real Supabase platform: its real `auth` schema, Postgres version, `rls_auto_enable` event trigger, role ownership, statement timeout, the SQL editor's paste limit. A 1.8 MB paste has never been tried. → section A5 and A6 cover this.
 2. Real data shape. The invented data is realistic in kind, not in mess. → the dry run on a restored backup (A6) covers this.
 3. The old production *pages* running in a browser on the migrated database (only the database side is proved). → section C3.
 
@@ -182,7 +182,7 @@ select current_setting('server_version') as pg_version, current_setting('stateme
 - [ ] If there is any extra table or function (someone changed LIVE by hand since 2026-11-23), stop and tell the orchestrator: the baseline file must be updated first.
 
 ### A4. The paste test on DEV (zero risk) `[OWNER]`
-The pack refuses DEV in its first statement, so pasting it on DEV proves the editor accepts a 1.4 MB paste without changing anything.
+The pack refuses DEV in its first statement, so pasting it on DEV proves the editor accepts a 1.8 MB paste without changing anything.
 - [ ] Open the **DEV** project (`tuzxsqkfzrjssnpcoale`) SQL editor, paste the whole `live-apply-pack.sql`, press Run. **Expected: the PRE-CHECK table, then the error "STOP: this is the DEV project …".** Nothing changes. If the editor will not take the paste, use the fallback in `live-apply-pack.md` (psql with the Session pooler address) and tell the orchestrator.
 
 ### A5. Dry run on a restored copy, then sign-off, Fri 4 Dec `[BOTH]`
@@ -357,7 +357,7 @@ Details and click-paths: `docs/orchestrator/T30-stripe-steps.md` and `CLAUDE.md`
 
 ## R. Risks I see (in order of how much they worry me)
 
-- **R1. The 1.4 MB paste.** Never tried in the Supabase SQL editor. A4 (paste on DEV, zero risk) proves it; fallback is `psql -f` against the Session pooler (see `live-apply-pack.md`). The editor may also time out on a long statement: A3 prints `statement_timeout`; the rehearsal pack takes 1–25 s locally, the network adds some.
+- **R1. The 1.8 MB paste.** Never tried in the Supabase SQL editor. A4 (paste on DEV, zero risk) proves it; fallback is `psql -f` against the Session pooler (see `live-apply-pack.md`). The editor may also time out on a long statement: A3 prints `statement_timeout`; the rehearsal pack takes 1–25 s locally, the network adds some.
 - **R2. The real platform is not the shim.** The rehearsal ran on plain Postgres 16 with a Supabase-like shim. The dry run on a restored copy (A5) is the cure; do not skip it. If the dry run cannot be done, the single transaction and the undo pack are the safety net, not a substitute.
 - **R3. 6–8 Dec: old code on the new database.** (a) A tutor who signs up in that window gets an organisation that is **not** grandfathered, so the database enforces the free limit of 5 students on them; the old page shows a raw database error on the 6th student, not the polite upgrade message. Low risk (few sign-ups); tell new sign-ups, or ship sooner. (b) **Do not delete accounts in that window**: the old production delete path is not the organisation-aware one (`org_delete_solo`, which arrives with `api/delete-account.js` at the ship); on the migrated database, deleting a tutor's rows by hand copies their data into the audit log (CLAUDE.md warns about exactly this). The rehearsal did not test the old delete path. (c) `billing-cron` and the Stripe webhook are not in the old production code, so nothing bills.
 - **R4. The backup restore has never been drilled** (T35). Section D5 depends on it. Do the drill before 4 Dec.
