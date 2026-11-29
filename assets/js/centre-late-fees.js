@@ -96,7 +96,7 @@
   }
   async function waiveOne() {
     if (busy || !cur) return;
-    var why = await TL.prompt({ title: "Waive this late fee?", message: "The family won’t be charged it. Say why (kept in the record).", placeholder: "Reason", confirmText: "Waive the fee", danger: true });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: "Waive this late fee?", message: "The family won’t be charged it. Say why (kept in the record).", placeholder: "Reason", confirmText: "Waive the fee", danger: true });
     if (why == null) return;
     var c = LC.checkWaive(why);
     if (!c.ok) return sheetMsg(c.error, true);

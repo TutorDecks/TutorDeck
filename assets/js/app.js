@@ -838,8 +838,9 @@ window.TL = (function () {
   // ---- In-app dialogs: ONE component for every confirm / alert / prompt (no browser pop-ups) ----
   // TL.confirm({ title, message, confirmText, cancelText, danger }) → Promise<boolean>
   // TL.alert(message | { title, message, confirmText })            → Promise<void>
-  // TL.prompt({ title, message, placeholder, confirmText, danger, match }) → Promise<string|null>
+  // TL.prompt({ title, message, placeholder, confirmText, danger, match, required }) → Promise<string|null>
   //   (match: the confirm button stays disabled until the typed text equals it, e.g. "DELETE")
+//   (required: a sentence; an empty box then keeps the dialog open and shows it in red inside the dialog until the person types)
   // Esc or a tap on the dimmed backdrop = Cancel. Enter in a text box = confirm; otherwise Enter presses the
   // focused button. Focus starts on Cancel for destructive (danger) dialogs, on the main button otherwise,
   // and stays inside the dialog (Tab loops). Messages are plain text; line breaks are kept.
@@ -857,6 +858,7 @@ window.TL = (function () {
       wrap.innerHTML = '<div class="td-dlg-box' + (o.danger ? ' danger' : '') + (o.body ? ' form' : '') + '" role="' + (o.body ? 'dialog' : 'alertdialog') + '" aria-modal="true" aria-labelledby="td-dlg-t" aria-describedby="td-dlg-m">' +
         '<h2 class="td-dlg-t" id="td-dlg-t"></h2><p class="td-dlg-m" id="td-dlg-m"></p>' +
         (isPrompt ? '<input class="td-dlg-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">' : '') +
+        (isPrompt && o.required ? '<p class="td-dlg-err" role="alert" hidden></p>' : '') +
         '<div class="td-dlg-acts' + (o.cancelLink ? ' link' : '') + '">' + (hasCancel ? '<button type="button" class="btn' + (o.cancelLink ? ' td-dlg-link' : '') + '" data-no></button>' : '') +
         '<button type="button" class="btn ' + (o.danger ? 'btn-danger' : 'btn-primary') + '" data-yes></button></div></div>';
       wrap.querySelector(".td-dlg-t").textContent = o.title || "";
@@ -886,7 +888,7 @@ window.TL = (function () {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
         else if (e.key === "Enter" && (document.activeElement === inp || !document.activeElement || document.activeElement === document.body ||
                  (o.body && document.activeElement.tagName === "INPUT" && o.body.contains(document.activeElement)))) {
-          e.preventDefault(); if (!yesB.disabled) done(true);
+          e.preventDefault(); if (!yesB.disabled) tryYes();
         } else if (e.key === "Tab") {                      // keep focus inside the dialog
           var f = Array.prototype.filter.call(wrap.querySelectorAll("input,button,select,textarea,summary,a[href]"), function (x) { return !x.disabled && x.offsetParent !== null; });
           if (!f.length) return;
@@ -896,7 +898,11 @@ window.TL = (function () {
         }
       }
       document.addEventListener("keydown", onKey, true);
-      yesB.addEventListener("click", function () { done(true); });
+      // o.required (prompt only): text for the red line shown INSIDE the dialog when the box is empty; the dialog stays open and nothing happens (B11-POLISH)
+      var errP = wrap.querySelector(".td-dlg-err");
+      if (errP && inp) inp.addEventListener("input", function () { errP.hidden = true; });
+      function tryYes() { if (errP && !inp.value.trim()) { errP.textContent = o.required; errP.hidden = false; inp.focus(); return; } done(true); }
+      yesB.addEventListener("click", tryYes);
       if (noB) noB.addEventListener("click", function () { done(false); });
       wrap.addEventListener("click", function (e) { if (e.target === wrap && !o.keepOnBackdrop) done(!hasCancel); });   // backdrop = Cancel (or OK for a plain notice)
       setTimeout(function () {

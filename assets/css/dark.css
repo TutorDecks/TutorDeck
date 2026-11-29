@@ -390,6 +390,7 @@ html[data-theme="dark"] .pl-row.bad .pl-n{color:var(--owed)}
 html[data-theme="dark"] .pl-check{color:var(--ink)}
 @media(max-width:820px){html[data-theme="dark"] .pl-panel{box-shadow:0 -10px 40px rgba(0,0,0,0.44)}}
 @media(max-width:820px){html[data-theme="dark"] .pl-grab{background:var(--line)}}
+html[data-theme="dark"] .td-dlg-err{color:var(--owed)}
 /* from home.html */
 html[data-theme="dark"] .ob-card{background:#172235;border:1px solid var(--line);box-shadow:var(--shadow)}
 html[data-theme="dark"] .ob-h{color:var(--ink)}

@@ -158,7 +158,7 @@
   }
   async function reversePay(id) {
     if (busy) return;
-    var why = await TL.prompt({ title: "Reverse this payment?", message: "Use this for a payment recorded by mistake. The original stays on record and a reversal is added. Say why.", placeholder: "Reason", confirmText: "Reverse it", danger: true });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: "Reverse this payment?", message: "Use this for a payment recorded by mistake. The original stays on record and a reversal is added. Say why.", placeholder: "Reason", confirmText: "Reverse it", danger: true });
     if (why == null) return;
     if (!String(why).trim()) return sheetMsg("Please say why.", true);
     busy = true; var r = await rpc("centre_tutor_pay_reverse", { p_payment: id, p_reason: String(why).trim() }); busy = false;

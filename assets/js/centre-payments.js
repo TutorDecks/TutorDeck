@@ -198,7 +198,7 @@
   // ---------------------------------------------------------------- reverse a payment
   async function reverse(p) {
     var q = CP.reverseQuestion(p);
-    var why = await TL.prompt({ title: q.title, message: q.message, placeholder: q.placeholder, confirmText: "Reverse payment", danger: true });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: q.title, message: q.message, placeholder: q.placeholder, confirmText: "Reverse payment", danger: true });
     if (why == null) return;
     if (!why) return sheetMsg("Say why. The reason is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
     if (busy) return; busy = true;

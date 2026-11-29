@@ -181,7 +181,7 @@
     });
   }
   async function discardOne(id, label) {
-    var why = await TL.prompt({ title: "Discard the draft for " + label + "?", message: "Its lessons become ready to invoice again. Say why (kept in the record).", placeholder: "Reason", confirmText: "Discard draft", danger: true });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: "Discard the draft for " + label + "?", message: "Its lessons become ready to invoice again. Say why (kept in the record).", placeholder: "Reason", confirmText: "Discard draft", danger: true });
     if (why == null) return;
     if (!why) return say("Say why. The reason is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
     closeSheet();

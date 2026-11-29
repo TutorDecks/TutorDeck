@@ -182,9 +182,9 @@ const settle = (page) => page.waitForFunction(() => !document.querySelector(".ow
     // ---- undo needs a reason, then the line is back as a stub
     await page.click('[data-sub="matched"]'); await page.locator("#st-main [data-m]", { hasText: "INV-3" }).click(); await page.waitForSelector("#st-undo");
     await page.click("#st-undo"); await page.waitForSelector(".td-dlg-in"); await page.click(".td-dlg [data-yes]");
-    await page.waitForFunction(() => /Please say why/.test(document.querySelector("#st-msg").textContent));
+    await page.waitForFunction(() => /Say why/.test((document.querySelector(".td-dlg-err") || {}).textContent || "") && !document.querySelector(".td-dlg-err").hidden);   // B11-POLISH: the red line is inside the open dialog
     ok((await calls(page, "stmt_undo")) === 0, tag + "undo without a reason is stopped on the page");
-    await page.click("#st-undo"); await page.waitForSelector(".td-dlg-in"); await page.fill(".td-dlg-in", "wrong family"); await page.click(".td-dlg [data-yes]");
+    await page.fill(".td-dlg-in", "wrong family"); await page.click(".td-dlg [data-yes]");
     await page.waitForFunction(() => /Undone: the line is back in the queue/.test(document.querySelector("#st-sum").textContent));
     await settle(page);
     ok(/Put back after an undo/.test(await text2(page, "#st-main")), tag + "undone: the line is back, with only its date and amount");

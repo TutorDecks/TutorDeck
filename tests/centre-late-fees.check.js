@@ -110,9 +110,9 @@ const calls = (page, nm) => page.evaluate((n) => window.__calls.filter((c) => c[
     // ---- waive: a reason is required
     await page.click("#cl-wv"); await page.waitForSelector(".td-dlg-in");
     await page.click(".td-dlg [data-yes]");
-    await page.waitForFunction(() => /Please say why/.test(document.querySelector("#cl-msg").textContent));
+    await page.waitForFunction(() => /Say why/.test((document.querySelector(".td-dlg-err") || {}).textContent || "") && !document.querySelector(".td-dlg-err").hidden);   // B11-POLISH: the red line is inside the open dialog
     ok((await calls(page, "centre_late_fee_waive")) === 0, tag + "an empty reason is stopped on the page: nothing was sent");
-    await page.click("#cl-wv"); await page.waitForSelector(".td-dlg-in"); await page.fill(".td-dlg-in", "Family hardship"); await page.click(".td-dlg [data-yes]");
+    await page.fill(".td-dlg-in", "Family hardship"); await page.click(".td-dlg [data-yes]");
     await page.waitForFunction(() => document.querySelectorAll("#cl-list [data-i]").length === 2);
     ok((await calls(page, "centre_late_fee_waive")) === 1, tag + "one waive was sent with the reason");
     ok(/Waived/.test(await text(page, "#cl-list")) && /Family hardship/.test(await text(page, "#cl-list")), tag + "it moves to 'Decided' with its reason");

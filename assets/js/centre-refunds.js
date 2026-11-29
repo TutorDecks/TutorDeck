@@ -100,7 +100,7 @@
       var t = RC.approvedText(a.data); toast(t); openRefund(r.id, true, { text: t }); load();
     } else if (kind === "pay") payForm();
     else if (kind === "cancel") {
-      var why = await TL.prompt({ title: "Cancel this refund?", message: "Nothing has moved yet. The money stays held for the family.", placeholder: "Reason (kept in the record)", confirmText: "Cancel the refund", danger: true });
+      var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: "Cancel this refund?", message: "Nothing has moved yet. The money stays held for the family.", placeholder: "Reason (kept in the record)", confirmText: "Cancel the refund", danger: true });
       if (why == null) return;
       if (!why) return sheetMsg("Say why. The reason is kept in the record.", true);   // B10-FIX
       busy = true; var c = await rpc("centre_refund_cancel", { p_refund: r.id, p_reason: why }); busy = false;

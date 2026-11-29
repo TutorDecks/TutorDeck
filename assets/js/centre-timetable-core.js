@@ -215,10 +215,14 @@
   }
   function isMissing(err) { return CA.isMissing(err); }
 
+  // B11-POLISH: with "days staff may add past lessons" = 0 the button is hidden; this one-line note under the toolbar says why (owner / staff who manage the timetable only: the caller shows it just to them)
+  function pastOffNote(isOwner) {
+    return "Adding past lessons is switched off. " + (isOwner ? "The owner can switch it on in Centre settings, under Lessons." : "Ask the centre owner to switch it on.");
+  }
   return { PAGE_SIZE: PAGE_SIZE, VIEWS: VIEWS, range: range, shift: shift, rangeLabel: rangeLabel, datesIn: datesIn, holidaysOn: holidaysOn,
            holidayLabel: holidayLabel, bandText: bandText, days: days, chips: chips, tutorLine: tutorLine, durationLabel: durationLabel, facts: facts,
            reassignState: reassignState, coverOptions: coverOptions, checkReassign: checkReassign, reassignArgs: reassignArgs,
-           reassignedText: reassignedText, reassignErrorText: reassignErrorText, REASON_MAX: REASON_MAX, OFF_NOTE: OFF_NOTE,
+           reassignedText: reassignedText, reassignErrorText: reassignErrorText, REASON_MAX: REASON_MAX, OFF_NOTE: OFF_NOTE, pastOffNote: pastOffNote,
            args: args, fromQuery: fromQuery, toQuery: toQuery, anyFilter: anyFilter, matchStudents: matchStudents,
            pageCount: pageCount, pagerLabel: pagerLabel, countText: countText, emptyText: emptyText, errorText: errorText, isMissing: isMissing,
            dayLabel: CA.dayLabel, timeLabel: CA.timeLabel, timeRange: CA.timeRange, validISO: CA.validISO };
