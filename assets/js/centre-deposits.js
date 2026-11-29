@@ -123,9 +123,9 @@
   async function waive() {
     if (busy) return;
     var s = cur.status, q = CD.waiveQuestion(s);
-    var why = await TL.prompt({ title: q.title, message: q.message, placeholder: q.placeholder, confirmText: "Waive deposit", danger: true });
+    var why = await TL.prompt({ required: "Say why. The reason is kept in the record.", title: q.title, message: q.message, placeholder: q.placeholder, confirmText: "Waive deposit", danger: true });
     if (why == null) return;
-    if (!why) return sheetMsg("Say why. It is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
+    if (!why) return sheetMsg("Say why. The reason is kept in the record.", true);   // B10-FIX: an empty reason used to close the dialog without a word
     busy = true;
     var r = await rpc("centre_deposit_waive", { p_student: s.student_id, p_reason: why });
     busy = false;
