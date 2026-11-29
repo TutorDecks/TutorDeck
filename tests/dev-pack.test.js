@@ -15,16 +15,19 @@ test("docs/orchestrator/dev-apply-pack-b8.sql is up to date", () => {
   assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-b8.py");
 });
 
-test("docs/orchestrator/dev-apply-pack-b9.sql is up to date", () => {
+test("docs/orchestrator/dev-apply-pack-b9.sql is up to date, is DEV-only and carries the three migrations of bundle 9 verbatim, in chain order", () => {
+  const fs = require("fs");
   const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-b9.py"), "--check"]);
   assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-b9.py");
-});
-
-test("docs/orchestrator/dev-apply-pack-ux2.sql is up to date, is DEV-only and holds the one migration", () => {
-  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-ux2.py"), "--check"]);
-  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-ux2.py");
-  const sql = require("fs").readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-ux2.sql"), "utf8");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b9.sql"), "utf8");
   assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
-  assert.ok(sql.includes(require("fs").readFileSync(path.join(__dirname, "../db/migration_ux2_export.sql"), "utf8").trim()), "the pack carries the migration verbatim");
-  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b/i);
+  let at = -1;
+  for (const m of ["b9_set", "b9_fix", "ux2_export"]) {
+    const body = fs.readFileSync(path.join(__dirname, "../db/migration_" + m + ".sql"), "utf8").trim();
+    const p = sql.indexOf(body);
+    assert.ok(p > at, m + " is in the pack, verbatim, after the one before it");
+    at = p;
+  }
+  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\s+(if\s+exists\s+)?(?!pg_temp\.)/i); // only the function-local temp table is ever dropped
+  for (const gone of ["dev-apply-pack-b9fix.sql", "dev-apply-pack-ux2.sql"]) assert.ok(!fs.existsSync(path.join(__dirname, "../docs/orchestrator/" + gone)), gone + " was folded into the one pack");
 });

@@ -88,6 +88,11 @@
   }
 
   // ---- the release proposal (read from centre_deposit_release_proposal) ----
+  // B9-FIX D1: who may start a deposit refund is a centre setting (billing.deposit.refund_started_by); the sentence names exactly that rule
+  function startWords(rule) {
+    var who = rule === "owner" ? "Only the centre owner" : rule === "record_payments" ? "Only the centre owner or a staff member who records payments" : "Only the centre owner or a staff member who issues invoices";
+    return who + " can release a deposit at this centre. Ask one of them.";
+  }
   function canAsk(p) { return !!p && p.state === "ready" && !!p.can_request; }
   function waitingText(p) {
     if (!p) return "";
@@ -267,7 +272,7 @@
 
   return { METHODS: METHODS, chip: chip, isOpen: isOpen, isKept: isKept, title: title, kindLabel: kindLabel, headline: headline, rowSub: rowSub, parts: parts, amountLine: amountLine,
            approverWords: approverWords, actions: actions, nextText: nextText, trail: trail, calculationRows: calculationRows, releaseRuleText: releaseRuleText, methodLabel: methodLabel,
-           canAsk: canAsk, waitingText: waitingText, suggestionText: suggestionText, centsText: centsText, checkRelease: checkRelease, releaseQuestion: releaseQuestion, requestedText: requestedText,
+           canAsk: canAsk, startWords: startWords, waitingText: waitingText, suggestionText: suggestionText, centsText: centsText, checkRelease: checkRelease, releaseQuestion: releaseQuestion, requestedText: requestedText,
            checkCreditRefund: checkCreditRefund, applyAmount: applyAmount, checkApply: checkApply, appliedText: appliedText, creditLines: creditLines, checkPaid: checkPaid,
            paidText: paidText, approvedText: approvedText, cancelledText: cancelledText, noticeNote: noticeNote, split: split, summary: summary, emptyText: emptyText, newKey: newKey,
            errorText: errorText, isMissing: isMissing,

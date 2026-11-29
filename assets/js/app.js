@@ -211,6 +211,12 @@ window.TL = (function () {
       thb.addEventListener("click", function (e) { e.stopPropagation(); setTheme(!isDark()); });
     }
     applyThemeBtn();
+    // B9-FIX F9: on phones the round buttons float over the text; while the page is being scrolled they fade (CSS: .fab-scrolling), so what is under them can be read
+    var fabTimer = null;
+    window.addEventListener("scroll", function () {
+      document.documentElement.classList.add("fab-scrolling"); clearTimeout(fabTimer);
+      fabTimer = setTimeout(function () { document.documentElement.classList.remove("fab-scrolling"); }, 450);
+    }, { passive: true });
     // First-time tip on whichever page a new user opens first (not over the Calendar's own first tip).
     var calTipsPending = active === "calendar" && !store.get("td_tip_cal-filters");
     // Home decides for itself once its cards are drawn (not alongside the setup or Get paid faster card).

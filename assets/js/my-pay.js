@@ -66,6 +66,9 @@
     $("mp-prev").addEventListener("click", function () { month = P.addMonths(month, -1); load(); });
     $("mp-next").addEventListener("click", function () { if (month < P.addMonths(thisMonth, 1)) { month = P.addMonths(month, 1); load(); } });
     // remember on this device whether this login has a Your pay entry (the menu reads it)
+    // B9-FIX F6: only a login that teaches at a centre has a Your pay page; a front desk or owner who types /my-pay is told so (the database would answer with an empty centre row)
+    var mode = TL.roleMode ? TL.roleMode() : "solo", o = TL.org ? TL.org() : null, teaches = mode === "tutor-only" || mode === "both" || !!(o && o.kind === "centre" && o.role === "tutor");
+    if (!teaches) { $("mp-nav").style.display = "none"; say("Your pay isn’t available for this login. It is for tutors who teach at a centre that shows its tutors their own pay."); return; }
     try { TL.detectPay(true); } catch (e) {}
     load();
   }

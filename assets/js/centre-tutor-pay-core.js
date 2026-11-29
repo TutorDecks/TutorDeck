@@ -164,6 +164,13 @@
 
   // ---- bonus / deduction ----
   // o: { kind: "bonus"|"deduction", amountText, on, reason, today }
+  // B9-FIX F7: the day a new bonus / deduction is pre-filled with. Once pay for the shown period is recorded the database refuses anything dated on or before the
+  // period's last day, so the first day AFTER it is offered; otherwise the usual (the period's last day if it is over, else today).
+  function adjustDefaultDate(o) {
+    var paid = ((o && o.payments) || []).some(function (p) { return p && p.kind === "payment" && !p.reversed; });
+    if (paid && o.periodTo) { var d = new Date(o.periodTo + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }
+    return o.periodTo && o.periodTo < o.today ? o.periodTo : o.today;
+  }
   function checkAdjustment(o) {
     var c = Money.parse(String(o.amountText == null ? "" : o.amountText).replace(/^-/, ""));
     if (c == null) return { ok: false, error: "Type the amount, for example 25 or 25.00." };
@@ -213,12 +220,15 @@
   // rows for everyone who is still owed something
   function csvRows(l) {
     return ((l && l.tutors) || []).filter(function (t) { return t.outstanding_cents > 0; }).map(function (t) {
-      return [t.name, employmentText(t.employment_type), amountCsv(t.outstanding_cents), refText(l), periodText(l)];
+      return [t.name, employmentText(t.employment_type) || "Not set", amountCsv(t.outstanding_cents), refText(l), periodText(l)];
     });
   }
+  function csvNote(l) { return "Amounts still to pay" + (l && l.period_from ? " for " + periodText(l) : "") + ". Tutors already paid in full are not listed."; }
   function buildCsv(l) {
     var head = ["Payee", "Employment", "Amount (S$)", "Reference", "Period"];
-    return [head].concat(csvRows(l)).map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
+    // B9-FIX F12: the first line says what the file is: only amounts STILL TO PAY (people already paid in full are not in it)
+    var note = [csvNote(l)];
+    return [note, head].concat(csvRows(l)).map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
   }
   function csvTotal(l) { return ((l && l.tutors) || []).reduce(function (a, t) { return a + (t.outstanding_cents > 0 ? t.outstanding_cents : 0); }, 0); }
   function csvName(l) { return "tutor-pay-" + String(l.month || l.period_to).slice(0, 7) + ".csv"; }
@@ -246,6 +256,6 @@
            currentDefault: currentDefault, tutorSub: tutorSub, employmentText: employmentText, historyLine: historyLine, checkRate: checkRate, parsePercent: parsePercent, pctText: pctText,
            stateChip: stateChip, stateHelp: stateHelp, payChip: payChip, hoursText: hoursText, rowSub: rowSub, periodText: periodText, listSummary: listSummary, dueRows: dueRows,
            lineSub: lineSub, lineAmount: lineAmount, lineHeld: lineHeld, unassignedNote: unassignedNote, modeNote: modeNote, checkAdjustment: checkAdjustment, adjustmentLine: adjustmentLine,
-           checkPayment: checkPayment, payQuestion: payQuestion, csvCell: csvCell, amountCsv: amountCsv, csvRows: csvRows, buildCsv: buildCsv, csvTotal: csvTotal, csvName: csvName,
+           checkPayment: checkPayment, adjustDefaultDate: adjustDefaultDate, payQuestion: payQuestion, csvCell: csvCell, amountCsv: amountCsv, csvRows: csvRows, csvNote: csvNote, buildCsv: buildCsv, csvTotal: csvTotal, csvName: csvName,
            reportSub: reportSub, errorText: errorText, isMissing: isMissing };
 });

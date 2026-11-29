@@ -158,7 +158,7 @@
       return;
     }
     if (!p.can_request) {
-      $("cm-sb").innerHTML = h + '<p class="cm-note warn">Only the centre owner or a staff member who issues invoices can release a deposit. Ask one of them.</p>'; wireBack(); return;
+      $("cm-sb").innerHTML = h + '<p class="cm-note warn">' + esc(RC.startWords(p.start_rule)) + '</p>'; wireBack(); return;
     }
     var sug = p.suggest || { refund_cents: 0, forfeit_cents: 0, set_off_cents: 0 }, v = keep || { refund: sug.refund_cents, forfeit: sug.forfeit_cents, setOff: sug.set_off_cents };
     h += '<div class="cm-facts"><div><span>The family still owes</span><span>' + esc(CM.money(p.unpaid_cents)) + '</span></div>' +

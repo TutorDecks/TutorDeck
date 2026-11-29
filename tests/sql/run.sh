@@ -206,19 +206,31 @@ $P -f db/migration_b9_set_down.sql
 if [ "$FDEFS_BEFORE_B9" != "$(fdefs)" ]; then echo "FAIL: undoing b9_set did not put every function back exactly"; exit 1; fi
 echo "PASS undoing b9_set puts every function back exactly"
 $P -f db/migration_b9_set_down.sql                          # safe to run twice
-$P -f db/migration_b9_set.sql                               # and again, so b8's undo below also proves b9 sits on top of it
-$P -f db/migration_b9_set_down.sql
-$P -f db/migration_b8_fix_down.sql
-if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b8_fix did not put every function back exactly"; exit 1; fi
-echo "PASS undoing b8_fix puts every function back exactly"
-FDEFS_BEFORE=$(fdefs)
+$P -f db/migration_b9_set.sql                               # and again: the shipped state
+FDEFS_BEFORE_B9F=$(fdefs)
+$P -f db/migration_b9_fix.sql                               # B9-FIX (D1 who may start a deposit refund, D3 tutor list, F11/F4 past lessons, F13 money access); replaces org_validate_settings + the deposit/refund gates, none of b9_set's functions
+$P -f db/migration_b9_fix.sql                               # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/b9_fix_test.sql
+$P -f db/migration_b9_fix_down.sql
+if [ "$FDEFS_BEFORE_B9F" != "$(fdefs)" ]; then echo "FAIL: undoing b9_fix did not put every function back exactly"; exit 1; fi
+echo "PASS undoing b9_fix puts every function back exactly"
+$P -f db/migration_b9_fix_down.sql                          # safe to run twice
+$P -f db/migration_b9_fix.sql                               # and again: the shipped state
+FDEFS_BEFORE_UX2=$(fdefs)
 $P -f db/migration_ux2_export.sql                           # UX2 item 6: the audit log leaves the data export (LAST link: it replaces only org_export_catalog)
 $P -f db/migration_ux2_export.sql                           # safe to run twice
 psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/ux2_export_test.sql
 $P -f db/migration_ux2_export_down.sql
-if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing ux2_export did not put the catalogue back exactly"; exit 1; fi
+if [ "$FDEFS_BEFORE_UX2" != "$(fdefs)" ]; then echo "FAIL: undoing ux2_export did not put the catalogue back exactly"; exit 1; fi
 echo "PASS undoing ux2_export puts every function back exactly"
 $P -f db/migration_ux2_export.sql                           # and again: the shipped state
+# whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_ux2_export_down.sql
+$P -f db/migration_b9_fix_down.sql
+$P -f db/migration_b9_set_down.sql
+$P -f db/migration_b8_fix_down.sql
+if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b9 + b8_fix did not put every function back exactly"; exit 1; fi
+echo "PASS undoing ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
 # undo in reverse, twice each (safe to run twice), then the whole set again, then undo again: undo + re-apply are proven on the shipped state
 for round in 1 2; do
   for m in org_export tutor_own_pay past_lessons tutor_link_propose makeup_credits invoice_email statement_matching centre_tutor_pay import; do $P -f db/migration_${m}_down.sql; $P -f db/migration_${m}_down.sql; done

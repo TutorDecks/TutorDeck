@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Builds docs/orchestrator/dev-apply-pack-b9.sql: the ONE migration this worker adds (db/migration_b9_set.sql) wrapped in a read-only pre-check,
-a safety stop and a read-only post-check. DEV already has everything up to and including bundle 7's pack (docs/orchestrator/dev-apply-pack.sql).
+"""Builds docs/orchestrator/dev-apply-pack-b9.sql: the THREE migrations bundle 9 adds, in chain order (db/migration_b9_set.sql, db/migration_b9_fix.sql,
+db/migration_ux2_export.sql), wrapped in a read-only pre-check, a safety stop and a read-only post-check. DEV already has everything up to and including
+bundle 8's pack (docs/orchestrator/dev-apply-pack-b8.sql). It replaces the three separate b9 / b9fix / ux2 packs.
 
     python3 tools/build-dev-pack-b9.py            # writes the file
     python3 tools/build-dev-pack-b9.py --check    # exits 1 if the file on disk is out of date
@@ -8,32 +9,40 @@ a safety stop and a read-only post-check. DEV already has everything up to and i
 import os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs/orchestrator/dev-apply-pack-b9.sql")
-FUNCS = ["centre_invoice_run_rows", "centre_invoice_run_preview", "centre_invoice_run_create_drafts"]
-B7 = [("bundle 8: b8_fix (credit_consider carries B8-FIX)", "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='credit_consider' and prosrc like '%B8-FIX%')"),
-      ("bundle 7: org_export (org_export_catalog)", "to_regprocedure('public.org_export_catalog()') is not null"),
-      ("bundle 7: tutor_own_pay (tutor_my_pay)", "to_regprocedure('public.tutor_my_pay(date,date)') is not null"),
-      ("bundle 7: tutor_link_propose (schedule_requests)", "to_regclass('public.schedule_requests') is not null"),
-      ("bundle 6: makeup_credits (credit_consider)", "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='credit_consider')"),
-      ("bundle 5: centre_deposits (centre_deposit_status)", "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='centre_deposit_status')")]
-def has(f): return "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='%s' and prosrc like '%%B9-SET%%')" % f
+def has(f, m): return "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='%s' and prosrc like '%%%s%%')" % (f, m)
+def anyfn(f): return "exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname='%s')" % f
+# (function, text its new body carries) per part: the post-check proves each replaced / new function is the new version
+SET = [("centre_invoice_run_rows", "B9-SET"), ("centre_invoice_run_preview", "B9-SET"), ("centre_invoice_run_create_drafts", "B9-SET")]
+FIX = [("org_validate_settings", "refund_started_by"), ("centre_refund_gate", "deposit_start"), ("centre_deposit_gate", "B9-FIX"), ("centre_deposit_release_proposal", "B9-FIX"),
+       ("centre_deposit_refund_request", "B9-FIX"), ("staff_past_lessons_plan", "B9-FIX"), ("staff_past_lessons_options", "B9-FIX"),
+       ("centre_deposit_can_start", "refund_started_by"), ("centre_money_access", "deposit_refund_start"), ("staff_past_lessons_enabled", "backfill_allowed_days")]
+UX2 = "exists (select 1 from public.org_export_catalog() c where c.tbl = 'audit_log' and c.mode = 'exclude') and not exists (select 1 from public.org_export_catalog() c where c.tbl = 'audit_log' and c.mode = 'include')"
+PRE = [("bundle 8: b8_fix (credit_consider carries B8-FIX)", has("credit_consider", "B8-FIX")),
+       ("bundle 8: b8_fix (centre_deposit_status carries B8-FIX)", has("centre_deposit_status", "B8-FIX")),
+       ("bundle 7: org_export (org_export_catalog)", "to_regprocedure('public.org_export_catalog()') is not null"),
+       ("bundle 7: tutor_own_pay (tutor_my_pay)", "to_regprocedure('public.tutor_my_pay(date,date)') is not null"),
+       ("bundle 7: past_lessons (staff_past_lessons_plan)", anyfn("staff_past_lessons_plan")),
+       ("bundle 5: centre_refunds (centre_deposit_refund_request)", anyfn("centre_deposit_refund_request")),
+       ("bundle 5: centre_invoice_run (centre_invoice_run_rows)", anyfn("centre_invoice_run_rows"))]
+PARTS = [("b9_set", "the invoice run reads today's settings"), ("b9_fix", "deposit-refund starter setting + round-2 fixes"), ("ux2_export", "the audit log leaves the data export")]
 
 def main():
-    mig = open(os.path.join(ROOT, "db/migration_b9_set.sql")).read().rstrip("\n") + "\n"
-    allok = "\n    and ".join("(" + c + ")" for _, c in B7)
-    rows = ",\n".join("  ('%s', %s)" % (l, c) for l, c in B7)
+    allok = "\n    and ".join("(" + c + ")" for _, c in PRE)
+    rows = ",\n".join("  ('%s', %s)" % (l, c) for l, c in PRE)
+    set_ok = " and ".join(has(f, m) for f, m in SET)
+    fix_ok = " and ".join(has(f, m) for f, m in FIX)
     o = []
     w = o.append
     w("""-- =====================================================================================================
--- TutorDeck — DEV APPLY PACK, test bundle 9 (task B9-SET).   PASTE INTO THE SUPABASE SQL EDITOR OF THE **DEV** PROJECT ONLY (tuzxsqkfzrjssnpcoale).
+-- TutorDeck — DEV APPLY PACK, test bundle 9 (task T55).   PASTE INTO THE SUPABASE SQL EDITOR OF THE **DEV** PROJECT ONLY (tuzxsqkfzrjssnpcoale).
 -- NEVER run on LIVE (rnjvswkejbrhbaytutai). (On LIVE the safety stop below also refuses: LIVE has no organisation tables yet.)
 -- GENERATED by tools/build-dev-pack-b9.py: do not edit by hand; re-run the script.
 -- =====================================================================================================
--- ONE part, db/migration_b9_set.sql (undo: db/migration_b9_set_down.sql). It REPLACES three functions and creates no table, column or policy:
---   centre_invoice_run_rows           (the lines: billing model, grouping, trials, sibling discount, registration and materials fees)
---   centre_invoice_run_preview        (what the Invoice run screen shows)
---   centre_invoice_run_create_drafts  (the drafts: review before sending, not-built check)
---   each now reads the settings in force TODAY (the day the draft is created), no longer those of the 1st of the invoice month. Issued invoices are never touched.
--- Needs on DEV first: bundle 7's pack, then bundle 8's pack (docs/orchestrator/dev-apply-pack-b8.sql). Safe to run twice. Changes no row of data.
+-- THREE parts, in this order (each undo is db/migration_<name>_down.sql, run in reverse). They REPLACE functions only: no table, column, policy or row of data is touched.
+--   1. b9_set      centre_invoice_run_rows / _preview / _create_drafts read the settings in force TODAY (the day the draft is created)
+--   2. b9_fix      org_validate_settings (new centre setting billing.deposit.refund_started_by) + deposit / refund gates, past-lesson reasons, tutor list rule, money access
+--   3. ux2_export  org_export_catalog: the audit log leaves the data export
+-- Needs on DEV first: bundle 8's pack (docs/orchestrator/dev-apply-pack-b8.sql) and everything before it. Safe to run twice.
 -- The result you see is the LAST query (the post-check).
 -- =====================================================================================================
 """)
@@ -45,29 +54,37 @@ from (values
 union all
 select 'PRE-CHECK', 'b9_set already applied?', case when %s then 'yes (re-running is harmless)' else 'no (this pack applies it)' end
 union all
+select 'PRE-CHECK', 'b9_fix already applied?', case when %s then 'yes (re-running is harmless)' else 'no (this pack applies it)' end
+union all
+select 'PRE-CHECK', 'ux2_export already applied?', case when %s then 'yes (re-running is harmless)' else 'no (this pack applies it)' end
+union all
 select 'PRE-CHECK', 'OVERALL', case when
     %s
-  then 'ready' else 'NOT READY - apply bundle 7''s pack and then bundle 8''s pack first' end;
-""" % (rows, " and ".join(has(f) for f in FUNCS), allok))
+  then 'ready' else 'NOT READY - apply bundle 8''s pack first' end;
+""" % (rows, set_ok, fix_ok, UX2, allok))
     w("""do $$
 begin
   if to_regclass('public.organisations') is null or to_regclass('public.memberships') is null then
-    raise exception 'STOP: this database has no organisation tables. The pack is for the DEV project only, after bundle 7''s and bundle 8''s packs.';
+    raise exception 'STOP: this database has no organisation tables. The pack is for the DEV project only, after bundle 8''s pack.';
   end if;
   if not (%s) then
-    raise exception 'STOP: bundle 7 and bundle 8 are not (fully) on this database. Apply their packs first (see the PRE-CHECK MISSING lines).';
+    raise exception 'STOP: bundle 8 (and before) is not fully on this database. Apply its pack first (see the PRE-CHECK MISSING lines).';
   end if;
 end $$;
 """ % allok)
-    w("-- #####################################################################################################\n-- ### PART 1 of 1 — the invoice run follows the settings in force today\n-- ### file: db/migration_b9_set.sql   undo: db/migration_b9_set_down.sql\n-- #####################################################################################################")
-    w(mig)
+    for i, (name, what) in enumerate(PARTS, 1):
+        mig = open(os.path.join(ROOT, "db/migration_%s.sql" % name)).read().rstrip("\n") + "\n"
+        w("-- #####################################################################################################\n-- ### PART %d of 3 — %s (%s)\n-- ### file: db/migration_%s.sql   undo: db/migration_%s_down.sql\n-- #####################################################################################################" % (i, name, what, name, name))
+        w(mig)
     w("-- ####################################### POST-CHECK (read-only; this is the result you see) #######################################")
-    w("""select 'POST-CHECK' as step, f.n as item, case when %s then 'present' else 'MISSING' end as state
-from (values %s) f(n)
+    items = [("b9_set: " + f, has(f, m)) for f, m in SET] + [("b9_fix: " + f, has(f, m)) for f, m in FIX] + [("ux2_export: audit log excluded from the export", UX2)]
+    w("""select 'POST-CHECK' as step, i.n as item, case when i.ok then 'present' else 'MISSING' end as state
+from (values
+%s
+) as i(n, ok)
 union all
-select 'POST-CHECK', 'OVERALL', case when %s then 'OK - all 3 functions read the settings in force today' else 'NOT OK - see the MISSING lines above' end
-order by 1, 3 desc, 2;""" % ("exists (select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname=f.n and p.prosrc like '%B9-SET%')",
-        ",".join("('%s')" % f for f in FUNCS), " and ".join(has(f) for f in FUNCS)))
+select 'POST-CHECK', 'OVERALL', case when (%s) and (%s) and (%s) then 'OK - b9_set, b9_fix and ux2_export are all on this database' else 'NOT OK - see the MISSING lines above' end
+order by 1, 3 desc, 2;""" % (",\n".join("  ('%s', %s)" % x for x in items), set_ok, fix_ok, UX2))
     return "\n".join(o) + "\n"
 
 if __name__ == "__main__":

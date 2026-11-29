@@ -809,6 +809,11 @@ body .main{padding-bottom:96px}
   body .main{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))}
   body:has(.td-fab) .content{padding-bottom:0}
 }
+/* B9-FIX F9: on phones the floating buttons sit over page text (dark mode most); while the page scrolls they fade so the text underneath can be read */
+@media(max-width:820px){
+  body .cv-fab,body .td-fab,body .cal-fab{transition:opacity .18s ease}
+  .fab-scrolling body .cv-fab,.fab-scrolling body .td-fab,.fab-scrolling body .cal-fab{opacity:.22}
+}
 /* the theme button keeps its normal look while Client view is on */
 body.client-view .th-fab{background:rgba(255,255,255,.82);border-color:rgba(255,255,255,.75);color:var(--accent);
   box-shadow:0 8px 24px rgba(19,35,63,.14),0 1px 3px rgba(19,35,63,.10),inset 0 0 0 .5px rgba(19,35,63,.10)}

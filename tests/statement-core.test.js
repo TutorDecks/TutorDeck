@@ -225,3 +225,14 @@ test("a first guess for an unmapped file: the header row, the columns by their w
     assert.deepEqual(r.lines.map((l) => [l.date, l.cents]), g.lines.map((l) => [l.date, l.cents]), layout + " the guess reads dates and amounts correctly");
   });
 });
+
+test("B9-FIX F2: suggested invoices of different families are grouped by family so the staff pick who paid", () => {
+  const SCc = require("../assets/js/statement-core.js");
+  const inv = [{ id: "a1", number: "INV-1", household: "Aw Family", balance_cents: 6000 }, { id: "b1", number: "INV-2", household: "Ben Family", balance_cents: 6000 },
+    { id: "a2", number: "INV-3", household: "Aw Family", balance_cents: 6000 }, { id: "c1", number: "INV-4", household: "Cal Family", balance_cents: 6000 }];
+  const g = SCc.familyGroups(inv);
+  assert.deepEqual(g.map((x) => x.name), ["Aw Family", "Ben Family", "Cal Family"]);
+  assert.deepEqual(g[0].ids, ["a1", "a2"]); assert.equal(g[0].cents, 12000); assert.deepEqual(g[0].numbers, ["INV-1", "INV-3"]);
+  assert.equal(SCc.familyGroups([inv[0], inv[2]]).length, 1, "one family: no question to ask");
+  assert.deepEqual(SCc.familyGroups(null), []);
+});

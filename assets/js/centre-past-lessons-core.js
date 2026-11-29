@@ -59,8 +59,9 @@
       else if (m < 15 || m > 480) e.end = "A lesson lasts 15 minutes to 8 hours.";
     }
     (f.dates || []).forEach(function (d) {
-      if (!e.dates && today && d >= today) e.dates = "Only days before today can be added here.";
-      else if (!e.dates && earliest && d < earliest) e.dates = "The earliest day you can add is " + SC.dateText(earliest) + ".";
+      if (!e.dates && today && d === today) e.dates = "Today can’t be added here: only days before today. Today’s lessons come from Create lessons.";
+      else if (!e.dates && today && d > today) e.dates = SC.dateText(d) + " is in the future: only days before today can be added here.";
+      else if (!e.dates && earliest && d < earliest) e.dates = SC.dateText(d) + " is too far back" + (o && o.allowed_days ? " (this centre allows " + o.allowed_days + " days)" : "") + ". The earliest day you can add is " + SC.dateText(earliest) + ".";
     });
     if (String(f.subject || "").trim().length > 60) e.subject = "The subject is too long (60 characters at most).";
     var why = String(f.reason || "").trim();

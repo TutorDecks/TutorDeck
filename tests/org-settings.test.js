@@ -11,7 +11,8 @@ const MOVES = fs.readFileSync(require.resolve("../db/migration_tutor_moves.sql")
 const LINKP = fs.readFileSync(require.resolve("../db/migration_tutor_link_propose.sql"), "utf8");   // T6 steps 5-6: the validator that also knows request_expiry_days
 const OWN = fs.readFileSync(require.resolve("../db/migration_tutor_own_lessons.sql"), "utf8");   // T6 step 2: the validator that knows the tutor-editing options
 const CREDITS = fs.readFileSync(require.resolve("../db/migration_makeup_credits.sql"), "utf8");   // T18 step 4: the validator that knows the make-up credit options   // T6 step 2: the validator that knows the tutor-editing options
-const PAST = fs.readFileSync(require.resolve("../db/migration_past_lessons.sql"), "utf8");   // T3.10: the validator that knows lessons.backfill_allowed_days
+const PAST = fs.readFileSync(require.resolve("../db/migration_past_lessons.sql"), "utf8");
+const B9FIX = fs.readFileSync(require.resolve("../db/migration_b9_fix.sql"), "utf8");   // B9-FIX D1: the validator that also knows billing.deposit.refund_started_by   // T3.10: the validator that knows lessons.backfill_allowed_days
 const PAYOUT_SQL = fs.readFileSync(require.resolve("../db/migration_payout_permission.sql"), "utf8");
 
 test("defaults are valid once named, for both presets", () => {
@@ -654,4 +655,16 @@ test("one Save per tab: the plan is the now part + the next-month part, never mi
   assert.equal(w[1].effective, "2026-12-01"); assert.equal(w[1].settings.billing.model, "prepaid_packages"); assert.equal(w[1].settings.billing.deposit.mode, "fixed"); assert.equal(w[1].settings.profile.address, "3 Road");
   // the safety net is still there for mixed saves from old pages (setup / Launch)
   assert.equal(S.savePlan(base, base, d, "2026-11-29", false).length, 2);
+});
+
+test("B9-FIX D1: who may start a deposit refund is a centre setting; the form and the database have the same three values, default as the guide says", () => {
+  const f = field("billing.deposit.refund_started_by");
+  assert.ok(f && !f.soon, "built, not marked soon");
+  const m = B9FIX.match(/\{billing,deposit,refund_started_by\}' not in \(([^)]*)\)/);
+  assert.ok(m, "the validator checks it");
+  const sql = m[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1)).sort();
+  assert.deepEqual(f.options.map((x) => x[0]).sort(), sql);
+  assert.deepEqual(sql, ["issue_invoices", "owner", "record_payments"]);
+  assert.equal(S.get(S.defaults(), "billing.deposit.refund_started_by"), "issue_invoices");
+  assert.ok(B9FIX.includes("refund_approved_by"), "the cumulative validator still carries the approval rule");
 });
