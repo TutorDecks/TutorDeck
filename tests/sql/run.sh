@@ -233,14 +233,24 @@ if [ "$FDEFS_BEFORE_B10" != "$(fdefs)" ]; then echo "FAIL: undoing b10_fix did n
 echo "PASS undoing b10_fix puts stmt_queue back exactly"
 $P -f db/migration_b10_fix_down.sql                         # safe to run twice
 $P -f db/migration_b10_fix.sql                              # and again: the shipped state
+FDEFS_BEFORE_WA=$(fdefs)
+$P -f db/migration_whatsapp.sql                             # T41 (LAST link): WhatsApp to families and staff through the centre's own account; replaces org_validate_settings(jsonb) and org_export_catalog()
+$P -f db/migration_whatsapp.sql                             # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/whatsapp_test.sql
+$P -f db/migration_whatsapp_down.sql
+if [ "$FDEFS_BEFORE_WA" != "$(fdefs)" ]; then echo "FAIL: undoing whatsapp did not put every function back exactly"; exit 1; fi
+echo "PASS undoing whatsapp puts every function back exactly"
+$P -f db/migration_whatsapp_down.sql                        # safe to run twice
+$P -f db/migration_whatsapp.sql                             # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_whatsapp_down.sql
 $P -f db/migration_b10_fix_down.sql
 $P -f db/migration_ux2_export_down.sql
 $P -f db/migration_b9_fix_down.sql
 $P -f db/migration_b9_set_down.sql
 $P -f db/migration_b8_fix_down.sql
 if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b9 + b8_fix did not put every function back exactly"; exit 1; fi
-echo "PASS undoing ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
+echo "PASS undoing whatsapp, b10_fix, ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
 # undo in reverse, twice each (safe to run twice), then the whole set again, then undo again: undo + re-apply are proven on the shipped state
 for round in 1 2; do
   for m in org_export tutor_own_pay past_lessons tutor_link_propose makeup_credits invoice_email statement_matching centre_tutor_pay import; do $P -f db/migration_${m}_down.sql; $P -f db/migration_${m}_down.sql; done
