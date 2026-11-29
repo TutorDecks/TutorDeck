@@ -111,8 +111,3 @@ language sql immutable set search_path = public as $$
      'TutorDeck''s billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files.')
   ) v(tbl, mode, org_col, key_col, key_type, filter, cols, reason)
 $$;
-
--- ---------------------------------------------------------------- internal helpers (not callable by browsers)
--- the person's name for a user id in this centre; null stays null, someone who has since left reads "Former member"
-create or replace function public.org_export_who(p_org uuid, p_user uuid) returns text
-language sql stable security definer set search_path = public as $$;

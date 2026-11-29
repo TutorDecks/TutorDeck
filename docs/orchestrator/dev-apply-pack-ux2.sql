@@ -147,11 +147,6 @@ language sql immutable set search_path = public as $$
   ) v(tbl, mode, org_col, key_col, key_type, filter, cols, reason)
 $$;
 
--- ---------------------------------------------------------------- internal helpers (not callable by browsers)
--- the person's name for a user id in this centre; null stays null, someone who has since left reads "Former member"
-create or replace function public.org_export_who(p_org uuid, p_user uuid) returns text
-language sql stable security definer set search_path = public as $$;
-
 -- ####################################### POST-CHECK (read-only; this is the result you see) #######################################
 select 'POST-CHECK' as step, 'audit_log in the export' as item, case when exists (select 1 from public.org_export_catalog() c where c.tbl = 'audit_log' and c.mode = 'include') then 'STILL INCLUDED' else 'not included' end as state
 union all
