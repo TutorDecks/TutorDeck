@@ -564,3 +564,94 @@ test("T4 S7b: changing who sees their own pay takes effect today (a process rule
   const d = JSON.parse(JSON.stringify(b)); d.tutor_pay.payable_when = "taught";
   assert.equal(S.effectiveFrom(a, d, "2026-11-26"), "2026-12-01", "both changed: the money change still waits");
 });
+
+test("B9-SET: the invoice run reads the settings in force TODAY (the day the draft is created); the wizard says so and the migration agrees (owner 2026-11-29)", () => {
+  assert.match(S.APPLIES_NOTE, /every invoice created from the day they start/);
+  assert.match(S.APPLIES_NOTE, /already issued never change/);
+  assert.match(S.APPLIES_NOTE, /keeps the price it was marked with/);
+  const B9 = fs.readFileSync(require.resolve("../db/migration_b9_set.sql"), "utf8");
+  const code = B9.split("\n").filter((l) => !/^\s*--/.test(l)).join("\n");
+  // the three functions of the invoice run read today first, the 1st only as the fallback
+  for (const fn of ["centre_invoice_run_rows", "centre_invoice_run_preview", "centre_invoice_run_create_drafts"]) assert.match(code, new RegExp("function public\\." + fn + "\\("), fn + " is replaced");
+  assert.equal((code.match(/coalesce\(org_settings_on\(p_org, p_today\), org_settings_on\(p_org, ms\)\)/g) || []).length, 1, "rows: today first");
+  assert.equal((code.match(/coalesce\(org_settings_on\(p_org, today\), org_settings_on\(p_org, ms\)\)/g) || []).length, 2, "preview and create drafts: today first");
+  assert.doesNotMatch(code, /org_settings_on\(p_org, ms\), org_settings_on\(p_org, (today|p_today)\)/, "no read starts from the month's 1st any more");
+  assert.equal((B9.match(/B9-SET/g) || []).length >= 4, true, "every replaced function carries the marker the DEV pack checks");
+  // the undo hands the old functions back (the 1st first)
+  const D = fs.readFileSync(require.resolve("../db/migration_b9_set_down.sql"), "utf8");
+  assert.doesNotMatch(D, /B9-SET/);
+  assert.equal((D.match(/org_settings_on\(p_org, ms\), org_settings_on\(p_org, (today|p_today)\)/g) || []).length, 3);
+  // what stays on its own date: late fees read the settings of the invoice's due date; deposits (B5-FIX) already read today
+  const LF = fs.readFileSync(require.resolve("../db/migration_centre_late_fees.sql"), "utf8");
+  assert.match(LF, /org_settings_on\(p_org, inv\.due_date\)/);
+  // the save message and the Launch dialog show the sentence
+  const ORG = fs.readFileSync(require.resolve("../assets/js/org.js"), "utf8");
+  assert.equal((ORG.match(/S\.APPLIES_NOTE/g) || []).length, 2);
+  // the settings a run reads are exactly the ones the form saves in the billing / invoicing sections (a typo would make the wizard promise something the run ignores)
+  for (const p of ["billing.model", "invoicing.grouping", "invoicing.review_before_sending", "invoicing.due_days", "billing.trials.charged", "billing.sibling_discount.type", "billing.one_off_fees.registration_cents", "billing.one_off_fees.materials_cents"])
+    assert.ok(S.get(S.defaults("centre"), p) !== undefined, p + " is a real centre setting");
+});
+
+test("settings page groups: every field lands in exactly one group and the group follows the cycle rule (owner 2026-11-29)", () => {
+  const seen = new Map();
+  S.STEPS.forEach((st) => {
+    const sp = S.splitFields(st.fields || []);
+    const all = (st.fields || []);
+    assert.equal(sp.now.length + sp.cycle.length, all.length, st.id + ": nothing lost, nothing doubled");
+    all.forEach((f) => { assert.equal([sp.now, sp.cycle].filter((g) => g.includes(f)).length, 1, st.id + ": " + (f.path || f.label) + " is in exactly one group"); });
+    sp.now.concat(sp.cycle).filter((f) => f.path).forEach((f) => {
+      const cyc = S.CYCLE_SECTIONS.includes(f.path.split(".")[0]) && f.path !== "tutor_pay.tutors_see_own_pay";
+      assert.equal(sp.cycle.includes(f), cyc, f.path + " is in the " + (cyc ? "next month" : "now") + " group");
+      assert.equal(S.fieldGroup(f.path), cyc ? "cycle" : "now"); seen.set(f.path, cyc ? "cycle" : "now");
+    });
+  });
+  assert.ok(seen.size > 100);
+  assert.equal(seen.get("billing.deposit.mode") || seen.get("billing.model"), "cycle"); assert.equal(seen.get("profile.address"), "now"); assert.equal(seen.get("tutor_pay.tutors_see_own_pay"), "now");
+  // a group Save never carries the other group's edits
+  const base = S.defaults("centre"); base.profile.trading_name = "X";
+  const d = JSON.parse(JSON.stringify(base)); d.profile.address = "1 Road"; d.billing.model = "prepaid_packages"; d.tutor_pay.tutors_see_own_pay = "off"; d.tutor_pay.mode = "report";
+  const now = S.groupPlan("now", base, null, base, d, "2026-11-29");
+  assert.equal(now.length, 1); assert.equal(now[0].effective, "2026-11-29");
+  assert.equal(now[0].settings.profile.address, "1 Road"); assert.equal(now[0].settings.tutor_pay.tutors_see_own_pay, "off");
+  assert.equal(now[0].settings.billing.model, base.billing.model, "next-month edits are not in today's version"); assert.equal(now[0].settings.tutor_pay.mode, base.tutor_pay.mode);
+  const cyc = S.groupPlan("cycle", base, null, base, d, "2026-11-29");
+  assert.equal(cyc.length, 1); assert.equal(cyc[0].effective, "2026-12-01");
+  assert.equal(cyc[0].settings.billing.model, "prepaid_packages"); assert.equal(cyc[0].settings.tutor_pay.mode, "report");
+  assert.equal(cyc[0].settings.profile.address, base.profile.address, "today's edits are not in the next-month version"); assert.equal(cyc[0].settings.tutor_pay.tutors_see_own_pay, base.tutor_pay.tutors_see_own_pay);
+  // a "now" save while a later version waits updates both, so the pending change does not undo it on the 1st
+  const pend = JSON.parse(JSON.stringify(base)); pend.billing.model = "prepaid_packages";
+  const both = S.groupPlan("now", pend, "2026-12-01", base, d, "2026-11-29");
+  assert.equal(both.length, 2); assert.equal(both[0].effective, "2026-11-29"); assert.equal(both[1].effective, "2026-12-01");
+  assert.equal(both[0].settings.billing.model, base.billing.model); assert.equal(both[1].settings.billing.model, "prepaid_packages");
+  assert.equal(both[1].settings.profile.address, "1 Road");
+  // pending note
+  const f = { path: "billing.model", options: [["postpaid_lessons", "Postpaid"], ["prepaid_packages", "Prepaid"]] };
+  const pv = S.pendingValue(f, base, pend, "2026-12-01", "2026-11-29");
+  assert.deepEqual(pv, { value: "prepaid_packages", from: "2026-12-01" }); assert.equal(S.shortDay("2026-12-01"), "1 Dec");
+  assert.equal(S.pendingValue(f, base, base, "2026-12-01", "2026-11-29"), null);
+  assert.equal(S.groupChanged("now", base, base), false); assert.equal(S.groupChanged("cycle", base, d), true);
+});
+
+test("one Save per tab: the plan is the now part + the next-month part, never mixing values (owner 2026-11-29)", () => {
+  const base = S.defaults("centre"); base.profile.trading_name = "X";
+  const d = JSON.parse(JSON.stringify(base)); d.profile.address = "1 Road"; d.billing.model = "prepaid_packages";
+  // both parts changed: today's version has the "now" edit only, the 1st's version has both
+  const both = S.tabPlan(base, null, base, d, "2026-11-29");
+  assert.equal(both.length, 2);
+  assert.equal(both[0].effective, "2026-11-29"); assert.equal(both[0].settings.profile.address, "1 Road"); assert.equal(both[0].settings.billing.model, base.billing.model, "no next-month value in today's version");
+  assert.equal(both[1].effective, "2026-12-01"); assert.equal(both[1].settings.billing.model, "prepaid_packages"); assert.equal(both[1].settings.profile.address, "1 Road", "from the 1st both hold");
+  // only one part changed: only that version is written
+  const dn = JSON.parse(JSON.stringify(base)); dn.profile.address = "2 Road";
+  const onlyNow = S.tabPlan(base, null, base, dn, "2026-11-29"); assert.equal(onlyNow.length, 1); assert.equal(onlyNow[0].effective, "2026-11-29");
+  const dc = JSON.parse(JSON.stringify(base)); dc.billing.model = "prepaid_packages";
+  const onlyCyc = S.tabPlan(base, null, base, dc, "2026-11-29"); assert.equal(onlyCyc.length, 1); assert.equal(onlyCyc[0].effective, "2026-12-01"); assert.equal(onlyCyc[0].settings.profile.address, base.profile.address);
+  assert.equal(S.tabPlan(base, null, base, base, "2026-11-29").length, 0, "nothing changed = nothing written");
+  // a change already waiting for the 1st: a "now" save updates the waiting version too, and a next-month edit on top does not leave two versions on the same day
+  const pend = JSON.parse(JSON.stringify(base)); pend.billing.model = "prepaid_packages";
+  const dd = JSON.parse(JSON.stringify(pend)); dd.profile.address = "3 Road"; dd.billing.deposit.mode = "fixed";
+  const w = S.tabPlan(pend, "2026-12-01", base, dd, "2026-11-29");
+  assert.equal(w.length, 2); assert.equal(w[0].effective, "2026-11-29"); assert.equal(w[0].settings.billing.model, base.billing.model); assert.equal(w[0].settings.billing.deposit.mode, base.billing.deposit.mode);
+  assert.equal(w[1].effective, "2026-12-01"); assert.equal(w[1].settings.billing.model, "prepaid_packages"); assert.equal(w[1].settings.billing.deposit.mode, "fixed"); assert.equal(w[1].settings.profile.address, "3 Road");
+  // the safety net is still there for mixed saves from old pages (setup / Launch)
+  assert.equal(S.savePlan(base, base, d, "2026-11-29", false).length, 2);
+});
