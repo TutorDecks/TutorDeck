@@ -189,6 +189,15 @@
       ["override_students", "Agreed student number used, if any."], ["computed_at", "When it was worked out (UTC)."]]],
     ["support_access_grants", "support_access.csv", "Support access", "Each time you let TutorDeck support look at your data, and until when.", [
       ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]],
+    ["tutor_leaves", "tutor_leaves.csv", "Tutors leaving", "Every time a tutor asked to leave, or the centre ended a tutor's membership: the last day, the reason, whether the pay was settled and how many lessons and weekly slots were left without a tutor. Never edited.", [
+      ["id", C.id], ["membership_id", "The tutor's membership (people.csv id)."], ["tutor_name", "The tutor's name (looked up for you)."], ["status", "asked, scheduled, ended, declined, cancelled or withdrawn."],
+      ["requested_last_day", "The last day the tutor asked for."], ["requested_at", "When the tutor asked (UTC)."], ["requested_by", C.who("Who asked")], ["note", "The tutor's note."],
+      ["decided_at", "When the centre answered (UTC)."], ["decided_by", C.who("Who answered")], ["decision_note", "The centre's note."], ["last_day", "The last day the tutor works at the centre."],
+      ["reason", "The reason given for ending the membership."], ["override_reason", "Why a shorter notice than the centre's rule was accepted."], ["pay_ack", "True if the centre ticked that it knew pay was still owed."],
+      ["pay_outstanding_cents", "Pay still owed when it was scheduled, in cents (blank if the person may not see pay)."], ["pay_held_cents", "Pay on hold when it was scheduled, in cents (blank if the person may not see pay)."],
+      ["future_lessons", "Lessons after the last day at that moment."], ["lessons_unassigned", "Lessons left without a tutor."], ["slots_unassigned", "Weekly slots left without a tutor."],
+      ["started_at", "When it was scheduled (UTC)."], ["started_by", C.who("Who scheduled it")], ["ended_at", "When the membership ended (UTC)."], ["returned_at", "When the tutor came back (UTC)."],
+      ["cancelled_at", "When it was cancelled (UTC)."], ["created_at", C.created]]],
     ["family_events", "family_changes.csv", "Family changes", "Every time staff moved a student, merged or split families, split a merge back or moved family credit, with the reason they gave. Never edited.", [
       ["id", C.id], ["kind", "move, merge, split, merge_undo or credit_transfer."], ["household_id", "The family left / kept / split / credit taken from (families.csv id)."], ["household_name", "That family's name (looked up for you)."],
       ["other_household_id", "The family joined / absorbed / created / credit given to (families.csv id)."], ["other_household_name", "That family's name (looked up for you)."],

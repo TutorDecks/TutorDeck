@@ -80,6 +80,7 @@ Format: one UTF-8 CSV per table (with a byte-order mark so Excel reads names cor
 | `fee_plans.csv` | `org_plans` | TutorDeck fee plans |
 | `monthly_fee_records.csv` | `platform_fee_snapshots` | Monthly TutorDeck fee records |
 | `support_access.csv` | `support_access_grants` | Support access |
+| `tutor_leaves.csv` | `tutor_leaves` | Tutors leaving |
 | `family_changes.csv` | `family_events` | Family changes |
 
 ## `centre_profile.csv` — Centre profile
@@ -994,6 +995,41 @@ Each time you let TutorDeck support look at your data, and until when.
 | `reason` | Reason. |
 | `expires_at` | Access ended or ends (UTC). |
 | `revoked_at` | When it was withdrawn (UTC). |
+| `created_at` | When the row was created (UTC). |
+
+## `tutor_leaves.csv` — Tutors leaving
+
+Every time a tutor asked to leave, or the centre ended a tutor's membership: the last day, the reason, whether the pay was settled and how many lessons and weekly slots were left without a tutor. Never edited.
+
+| Column | Meaning |
+|---|---|
+| `id` | Unique id of this row. Other files point at it (for example a lesson's student_id is a student's id), so you can join files in a spreadsheet. |
+| `membership_id` | The tutor's membership (people.csv id). |
+| `tutor_name` | The tutor's name (looked up for you). |
+| `status` | asked, scheduled, ended, declined, cancelled or withdrawn. |
+| `requested_last_day` | The last day the tutor asked for. |
+| `requested_at` | When the tutor asked (UTC). |
+| `requested_by` | Who asked (the person's name; "Former member" if they have since left the centre). |
+| `note` | The tutor's note. |
+| `decided_at` | When the centre answered (UTC). |
+| `decided_by` | Who answered (the person's name; "Former member" if they have since left the centre). |
+| `decision_note` | The centre's note. |
+| `last_day` | The last day the tutor works at the centre. |
+| `reason` | The reason given for ending the membership. |
+| `override_reason` | Why a shorter notice than the centre's rule was accepted. |
+| `pay_ack` | True if the centre ticked that it knew pay was still owed. |
+| `pay_outstanding_cents` | Pay still owed when it was scheduled, in cents (blank if the person may not see pay). |
+| `pay_outstanding_dollars` | The same amount in dollars (`pay_outstanding_cents ÷ 100`). |
+| `pay_held_cents` | Pay on hold when it was scheduled, in cents (blank if the person may not see pay). |
+| `pay_held_dollars` | The same amount in dollars (`pay_held_cents ÷ 100`). |
+| `future_lessons` | Lessons after the last day at that moment. |
+| `lessons_unassigned` | Lessons left without a tutor. |
+| `slots_unassigned` | Weekly slots left without a tutor. |
+| `started_at` | When it was scheduled (UTC). |
+| `started_by` | Who scheduled it (the person's name; "Former member" if they have since left the centre). |
+| `ended_at` | When the membership ended (UTC). |
+| `returned_at` | When the tutor came back (UTC). |
+| `cancelled_at` | When it was cancelled (UTC). |
 | `created_at` | When the row was created (UTC). |
 
 ## `family_changes.csv` — Family changes
