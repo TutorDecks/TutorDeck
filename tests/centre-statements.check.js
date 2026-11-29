@@ -27,7 +27,7 @@ function override(cfg) {
   function fresh() {
     return { n: 1, fps: {}, lines: [], matches: [], payers: [], batches: [], mappings: [], seq: 1,
       inv: [{ id: "i1", number: "INV-1", hid: "h1", hname: "Lim Family", issue: ago(3), due: ago(-4), bal: 10000 }, { id: "i2", number: "INV-2", hid: "h1", hname: "Lim Family", issue: ago(3), due: ago(-4), bal: 5000 },
-        { id: "i3", number: "INV-3", hid: "h2", hname: "Tan Family", issue: ago(3), due: ago(-4), bal: 3000 }] };
+        { id: "i3", number: "INV-3", hid: "h2", hname: "Tan Family", issue: ago(3), due: ago(-4), bal: 3000 }].concat((cfg && cfg.moreInv) || []) };
   }
   function S() { try { return JSON.parse(localStorage.getItem("__st") || "null") || fresh(); } catch (e) { return fresh(); } }
   function save(s) { localStorage.setItem("__st", JSON.stringify(s)); }
@@ -216,6 +216,23 @@ const settle = (page) => page.waitForFunction(() => !document.querySelector(".ow
     const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], ...cfg }, { phone: true });
     await page.goto(BASE + "centre-money.html?id=c1&tab=statements"); await page.waitForSelector("#cm-stmt .cm-block");
     ok(re.test(await text2(page, "#cm-stmt")), label + ": the page says what to do"); await ctx.close();
+  }
+  // ---- B9-FIX F2: one S$30.00 line, open invoices of THREE families for S$30.00: the sheet asks which family paid, Confirm waits for the tap, and only that family's invoice is paid
+  for (const mode of ["desktop", "phone", "dark"]) {
+    const tag = "[" + mode + " families] ";
+    const more = [{ id: "i4", number: "INV-4", hid: "h3", hname: "Aw Family", issue: day(-3), due: day(4), bal: 3000 }, { id: "i5", number: "INV-5", hid: "h4", hname: "Ben Family", issue: day(-3), due: day(4), bal: 3000 }];
+    const { ctx, page, errs } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], moreInv: more }, { phone: mode !== "desktop", dark: mode === "dark" });
+    await page.goto(BASE + "centre-money.html?id=c1&tab=statements"); await page.waitForSelector("#st-up");
+    await page.click("#st-up"); await page.waitForSelector("#st-file"); await file(page); await page.waitForSelector("#st-prev .st-tbl");
+    await page.fill("#st-sname", "Bank X export"); await page.click("#st-go"); await page.waitForFunction(() => /Imported/.test(document.querySelector("#st-sum").textContent));
+    await page.locator("#st-main [data-r]", { hasText: "PAYNOW fees" }).click(); await page.waitForSelector("#st-conf");
+    ok(await page.locator("#cm-sb [data-fam]").count() === 3 && await page.locator("#st-conf").isDisabled() && /could belong to 3 families/.test(await text2(page, "#cm-sb")), tag + "three families are asked and Confirm waits");
+    await page.locator("#cm-sb [data-fam]", { hasText: "Ben Family" }).click();
+    const sb2 = (await text2(page, "#cm-sb")).replace(/\s+/g, " ");
+    ok(/ben family/i.test(sb2) && /INV-5/.test(sb2) && !/INV-4/.test(sb2) && /amount matches exactly/.test(sb2) && !(await page.locator("#st-conf").isDisabled()), tag + "one family picked: only its invoice, exact, Confirm enabled");
+    ok(await noScroll(page), tag + "no sideways scroll");
+    await page.click("#st-conf"); await page.waitForFunction(() => /recorded on INV-5/.test(document.querySelector("#st-sum").textContent));
+    ok(errs.length === 0, tag + "no console errors " + errs.join(";")); await ctx.close();
   }
   await browser.close(); console.log(fails ? fails + " FAILED" : "ALL PASS"); process.exit(fails ? 1 : 0);
 })();

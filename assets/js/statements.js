@@ -165,7 +165,7 @@
   // ---------------------------------------------------------------- one waiting line
   function openLine(i, trigger) {
     var l = (data.review || [])[i]; if (!l) return;
-    cur = { kind: "line", i: i, pick: [], remember: !!l.payer_text, choosing: false };
+    cur = { kind: "line", i: i, pick: [], remember: !!l.payer_text, choosing: false, family: null };
     $("cm-st").textContent = money(l.cents) + (l.cents < 0 ? " out" : " in"); $("cm-sm").textContent = dshort(l.line_date) + (l.stub ? " · put back after an undo" : "");
     drawLineSheet(l);
     UI.openSheet(trigger);
@@ -180,14 +180,31 @@
       : money(tot - l.cents) + " short: the invoice stays part-paid with " + money(tot - l.cents) + " still owing.";
     return money(l.cents - tot) + " over: " + (data.settings.overpayments === "refund" ? "the extra is flagged as owed back to the family." : "the extra is kept as credit for the family.");
   }
+  // B9-FIX F2: several suggested invoices of different families (four S$60 invoices for one S$60 line): ask which family paid, then confirm that family only
+  function multiFamily(l) { return !cur.choosing && SC.familyGroups(l.invoices).length > 1; }
+  function chosenIds(l) {
+    if (cur.choosing) return cur.pick;
+    if (multiFamily(l)) { var g = SC.familyGroups(l.invoices)[cur.family]; return g ? g.ids : []; }
+    return (l.invoices || []).map(function (v) { return v.id; });
+  }
   function drawLineSheet(l) {
-    var out = l.cents < 0, ids = cur.pick.length ? cur.pick : (cur.choosing ? [] : (l.invoices || []).map(function (v) { return v.id; }));
+    var out = l.cents < 0, multi = !out && multiFamily(l), picked = multi && cur.family != null && SC.familyGroups(l.invoices)[cur.family], ids = chosenIds(l);
     var h = '<div class="cm-msg" id="st-msg" role="status" aria-live="polite"></div>';
     h += '<div class="cm-facts">' + (l.ref_text ? '<div><span>Text</span><span class="st-text">' + esc(l.ref_text) + '</span></div>' : '') + (l.payer_text ? '<div><span>Payer</span><span class="st-text">' + esc(l.payer_text) + '</span></div>' : '') +
       (l.bank_ref ? '<div><span>Bank ref</span><span class="st-text">' + esc(l.bank_ref) + '</span></div>' : '') + '</div>';
-    if (l.reason) h += '<p class="cm-note' + (l.exact && l.rule ? '' : ' warn') + '">' + esc(l.reason) + '</p>';
+    if (l.reason && !multi) h += '<p class="cm-note' + (l.exact && l.rule ? '' : ' warn') + '">' + esc(l.reason) + '</p>';
     if (!out) {
-      if (!cur.choosing && (l.invoices || []).length) {
+      if (multi && !picked) {
+        var fams = SC.familyGroups(l.invoices);
+        h += '<p class="cm-note warn">This ' + esc(money(l.cents)) + ' payment could belong to ' + fams.length + ' families. Tap the family that paid; a payment is recorded for one family at a time.</p>' +
+          '<div class="cm-g"><div class="cm-gh">Which family paid?</div>' + fams.map(function (g, i) {
+            return '<button type="button" class="cm-row" data-fam="' + i + '"><span class="cm-main"><span class="cm-name">' + esc(g.name || "Family") + '</span><span class="cm-sub">' + esc(g.numbers.join(", ")) + '</span></span><span class="cm-amt">' + esc(money(g.cents)) + '</span></button>';
+          }).join("") + '</div>';
+      } else if (picked) {
+        h += '<div class="cm-g"><div class="cm-gh">Paid by ' + esc(picked.name || "this family") + '</div>' + l.invoices.filter(function (v) { return picked.ids.indexOf(v.id) >= 0; }).map(invRow).join("") + '</div>';
+        var np = lineSheetNote(l, ids); if (np) h += '<p class="cm-note">' + esc(np) + '</p>';
+        h += '<button type="button" class="cm-link" data-fam="-1">Not this family: pick another</button>';
+      } else if (!cur.choosing && (l.invoices || []).length) {
         h += '<div class="cm-g"><div class="cm-gh">Suggested</div>' + l.invoices.map(invRow).join("") + '</div>';
         var n = lineSheetNote(l, ids); if (n) h += '<p class="cm-note">' + esc(n) + '</p>';
       }
@@ -198,7 +215,7 @@
       }
       if (l.payer_text) h += '<label class="st-chk"><input type="checkbox" id="st-rem"' + (cur.remember ? ' checked' : '') + '> Remember this payer: their next exact payment is matched by itself</label>';
       h += '<div class="cm-acts col">';
-      var can = cur.choosing ? cur.pick.length > 0 : (l.invoices || []).length > 0;
+      var can = cur.choosing ? cur.pick.length > 0 : (multi ? !!picked : (l.invoices || []).length > 0);
       h += '<button type="button" class="btn btn-primary" id="st-conf"' + (can ? '' : ' disabled') + '>Confirm this payment</button>';
       h += '<button type="button" class="btn" id="st-other">' + (cur.choosing ? 'Back to the suggestion' : 'Choose another invoice') + '</button>';
     } else h += '<div class="cm-acts col">';
@@ -216,8 +233,9 @@
   }
   async function confirmLine() {
     if (busy || !cur) return;
-    var l = data.review[cur.i], ids = cur.choosing ? cur.pick : null;
+    var l = data.review[cur.i], ids = cur.choosing ? cur.pick : (multiFamily(l) ? chosenIds(l) : null);
     if (cur.choosing && !ids.length) return msgSheet("Choose at least one invoice.", true);
+    if (!cur.choosing && multiFamily(l) && cur.family == null) return msgSheet("Tap the family that paid first.", true);
     var rem = $("st-rem"), remember = rem ? rem.checked : false;
     busy = true; var b = $("st-conf"); if (b) b.disabled = true;
     var r = await rpc("stmt_confirm", { p_line: l.id, p_invoice_ids: ids, p_remember: remember }); busy = false;
@@ -416,9 +434,11 @@
   document.addEventListener("click", function (e) {
     var sb = $("cm-sb"); if (!sb || !sb.contains(e.target) || !cur) return;
     if (cur.kind === "line") {
-      if (e.target.closest("#st-conf")) confirmLine();
+      var fm = e.target.closest("[data-fam]");
+      if (fm) { cur.family = Number(fm.dataset.fam) >= 0 ? Number(fm.dataset.fam) : null; drawLineSheet(data.review[cur.i]); }
+      else if (e.target.closest("#st-conf")) confirmLine();
       else if (e.target.closest("#st-no")) ignoreLine();
-      else if (e.target.closest("#st-other")) { cur.choosing = !cur.choosing; cur.pick = []; drawLineSheet(data.review[cur.i]); }
+      else if (e.target.closest("#st-other")) { cur.choosing = !cur.choosing; cur.pick = []; cur.family = null; drawLineSheet(data.review[cur.i]); }
     } else if (cur.kind === "match" && e.target.closest("#st-undo")) undoMatch();
   });
   document.addEventListener("input", function (e) { if (e.target.id === "st-q") { var b = $("st-pick"); if (b) b.innerHTML = pickHtml(e.target.value); } });

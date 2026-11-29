@@ -39,7 +39,15 @@
           f: { mode: "dates", tutor: "", reason: "", start: "16:00", end: "17:00", rate: "", subject: "", dates: [], items: [], attended: true, remarks: "", from: "", to: "" } };
     opener = trigger || opener;
     $("pl-sheet").classList.add("on"); document.body.classList.add("sheet-lock");
-    if (S.student) loadStudent(); else drawPicker("");
+    if (S.student) loadStudent(); else checkEnabled();
+  }
+  // B9-FIX F4: when the centre's limit is 0 ("days staff may add past lessons"), say so before listing students
+  async function checkEnabled() {
+    var mine = S; drawPicker("");
+    var r = await window.sb.rpc("staff_past_lessons_enabled", { p_org: S.orgId });
+    if (S !== mine || r.error || !r.data) return;
+    if (!r.data.can_add) body(note("Your account can look at this, but only people who manage the timetable can add lessons.") + '<div class="pl-acts"><button class="btn" type="button" id="pf-cancel">Close</button></div>');
+    else if (!r.data.enabled) body(note("Adding past lessons is switched off at this centre. The owner can switch it on in Centre settings, under Lessons (“days staff may add past lessons”).") + '<div class="pl-acts"><button class="btn" type="button" id="pf-cancel">Close</button></div>');
   }
   function drawPicker(q) {
     $("pl-m").textContent = "Pick the student";
@@ -132,9 +140,16 @@
   function readyForPreview() {
     var f = S.f, errs = P.validate(Object.assign({}, f, { reason: "x" }), S.opts); return !errs.tutor && !errs.dates && !errs.start && !errs.end && !errs.rate && !errs.subject;
   }
+  // B9-FIX F3: say at once why a picked day is refused (today, in the future, too far back), not only when Add lessons is pressed
+  function showDayReason() {
+    var el = $("pf-e-dates"); if (!el || !S || !S.opts) return;
+    var f = S.f, msg = (f.mode !== "pattern" && f.dates.length) ? P.validate(Object.assign({}, f, { reason: "x" }), S.opts).dates : "";
+    el.hidden = !msg; el.textContent = msg || "";
+  }
   function schedulePreview(delay) {
     if (!S) return; clearTimeout(previewTimer); S.preview = null; renderPreview(); syncGo();
-    if (!readyForPreview()) return;
+    if (!readyForPreview()) { showDayReason(); return; }
+    showDayReason();
     previewTimer = setTimeout(runPreview, delay == null ? 300 : delay);
   }
   async function runPreview() {
@@ -203,5 +218,11 @@
     if (id === "pf-remarks") { readForm(); }
   }
 
-  window.CentrePastLessons = { open: open, close: close };
+  // B9-FIX F4: pages ask once whether the centre has the feature on, to hide their button when the limit is 0 (an older database answers "yes": the form explains)
+  var enabledCache = {};
+  function enabled(orgId) {
+    if (!enabledCache[orgId]) enabledCache[orgId] = Promise.resolve(window.sb.rpc("staff_past_lessons_enabled", { p_org: orgId })).then(function (r) { return !(r && r.data && r.data.enabled === false); }, function () { return true; });
+    return enabledCache[orgId];
+  }
+  window.CentrePastLessons = { open: open, close: close, enabled: enabled };
 })();

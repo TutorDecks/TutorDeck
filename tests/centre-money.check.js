@@ -26,6 +26,7 @@ function override(cfg) {
     var from = c.from.bind(c), rpc = c.rpc.bind(c);
     c.rpc = function (nm, a) {
       window.__calls.push([nm, a]);
+      if (nm === "centre_money_access") return res(cfg.noMoney ? { issue_invoices: false, record_payments: false, view_revenue: false, deposit_refund_start: false } : { issue_invoices: true, record_payments: true, view_revenue: true, deposit_refund_start: true });
       if (nm === "staff_home") return res({ org_id: "c1", org_name: "Demo Learning Centre", status: "active", today: TODAY, can: { students: true, timetable: true, charges: true },
         students_active: 4, today_lessons: 0, today_marked: 0, today_to_mark: 0, unmarked_past: 0, no_tutor_14d: 0, pending_charges: 0, trials_this_month: 0 });
       if (!/^centre_(invoice|set_opening)/.test(nm)) return rpc(nm, a);
@@ -201,6 +202,13 @@ const text = (page, sel) => page.locator(sel).innerText();
   { const { ctx, page } = await open(browser, { members: [M(C, "tutor")] });
     await page.goto(BASE + "centre-money.html?id=c1"); await page.waitForTimeout(1500);
     ok(!/centre-money/.test(page.url()) || (await page.locator(".cm-row").count()) === 0, "a tutor does not get the Money page (" + page.url() + ")"); await ctx.close(); }
+  // B9-FIX F13: a front desk with no money permission at all sees ONE short message, not a strip of tabs that each say "not switched on"
+  for (const phone of [false, true]) {
+    const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "staff", ["manage_students"])], noMoney: true }, { phone: phone });
+    await page.goto(BASE + "centre-money.html?id=c1"); await page.waitForSelector("#cm-none");
+    ok(await page.locator("#cm .cm-tabs").isHidden() && (await page.locator("#cm-none").innerText()).includes("isn’t switched on for your account") && await page.locator("#cm-run").isHidden(), (phone ? "phone" : "desktop") + ": no money permission: one short message, no tab strip, no empty panels");
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), (phone ? "phone" : "desktop") + ": no sideways scroll on the message"); await ctx.close();
+  }
   await browser.close();
   console.log(fails ? fails + " FAILED" : "ALL PASSED"); process.exit(fails ? 1 : 0);
 })();

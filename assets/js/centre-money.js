@@ -312,9 +312,23 @@
     month = st.month || CM.defaultMonth(localToday(), "postpaid_lessons");
     tab = q.get("tab") === "invoices" ? "inv" : q.get("tab") === "deposits" ? "dep" : q.get("tab") === "refunds" ? "ref" : q.get("tab") === "latefees" ? "late" : q.get("tab") === "statements" ? "stmt" : q.get("tab") === "email" ? "mail" : "run";
     wire(); nav();
-    setTab(tab);
-    notices();
-    if (window.CentreEmail) window.CentreEmail.prefetch();                                              // whether the invoice sheet shows "Email invoice"
+    noMoneyAccess().then(function (none) {
+      if (none) return;
+      setTab(tab);
+      notices();
+      if (window.CentreEmail) window.CentreEmail.prefetch();                                              // whether the invoice sheet shows "Email invoice"
+    });
+  }
+  // B9-FIX F13: someone with no money permission at all (a front desk) gets ONE short message, not a strip of tabs that each say "not switched on".
+  // An older database without centre_money_access answers an error: then the page works as before.
+  async function noMoneyAccess() {
+    var r; try { r = await window.sb.rpc("centre_money_access", { p_org: orgId }); } catch (e) { return false; }
+    if (!r || r.error || !r.data || r.data.issue_invoices || r.data.record_payments || r.data.view_revenue) return false;
+    var tabs = document.querySelector("#cm .cm-tabs"); if (tabs) { tabs.hidden = true; tabs.style.display = "none"; }   // .cm-tabs sets display:flex, which would beat the hidden attribute
+    TABS.forEach(function (x) { var el = $("cm-" + x); if (el) el.hidden = true; });
+    var host = $("cm-notices") || $("cm");
+    host.innerHTML = '<div class="card cm-block" id="cm-none"><h2 class="cm-h2">Money isn’t switched on for your account</h2><p class="cm-note">Ask the centre owner to give you the “Issue invoices”, “Record payments” or “View revenue” permission. Nothing else on this page is available to you without one of them.</p></div>';
+    return true;
   }
   // what the Invoices tab (assets/js/centre-payments.js) shares with this page: the side sheet, the message line, the run's own refresh
   window.CentreMoneyUI = {

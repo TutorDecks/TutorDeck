@@ -303,7 +303,17 @@
     return m;
   }
 
+  // B9-FIX F2: a bank line can match several open invoices of DIFFERENT families (for example four S$60 invoices). A payment is recorded per family, so the
+  // sheet asks which family paid. Groups the suggested invoices by family name, in the order they came; the invoices of one family stay together.
+  function familyGroups(invoices) {
+    var by = {}, out = [];
+    (invoices || []).forEach(function (v) {
+      var k = String(v.household || ""); if (!by[k]) { by[k] = { name: k, ids: [], numbers: [], cents: 0 }; out.push(by[k]); }
+      by[k].ids.push(v.id); by[k].numbers.push(v.number); by[k].cents += Number(v.balance_cents) || 0;
+    });
+    return out;
+  }
   return { guessMapping: guessMapping, DELIMS: DELIMS, DATE_FORMATS: DATE_FORMATS, AMOUNT_MODES: AMOUNT_MODES, PRESETS: PRESETS, parseCSV: parseCSV, detectDelimiter: detectDelimiter, parseDate: parseDate,
     parseAmount: parseAmount, fmtMoney: fmtMoney, maskDigits: maskDigits, normPayer: normPayer, normRef: normRef, numberPattern: numberPattern, validateMapping: validateMapping,
-    applyMapping: applyMapping, summarise: summarise, score: score, colName: colName, dayNo: dayNo };
+    applyMapping: applyMapping, familyGroups: familyGroups, summarise: summarise, score: score, colName: colName, dayNo: dayNo };
 });

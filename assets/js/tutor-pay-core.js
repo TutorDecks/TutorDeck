@@ -65,7 +65,7 @@
     });
   }
   function pendingWord(n) { return n + " lesson" + (n === 1 ? "" : "s") + " pending"; }
-  function estimateNote(final) { return final ? "Pay run confirmed" : "Estimate until the pay run is confirmed"; }
+  function estimateNote(final) { return final ? "Pay run recorded" : "Estimate until the pay run is confirmed"; }
 
   // The monthly page for one centre: the lines in the order a person reads them, and what to say under them.
   // line: { label, cents, text, kind } kind: earned | carry | bonus | deduction | total

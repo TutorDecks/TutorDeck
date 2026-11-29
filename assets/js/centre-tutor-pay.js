@@ -68,7 +68,7 @@
     var rows = CP.csvRows(l), un = CP.unassignedNote(l.unassigned_lessons);
     var h = '<div class="card cm-sum"><div class="cm-sum-t">Pay list</div><div class="cm-sum-s">' + esc(CP.listSummary(l)) + '</div>' +
       '<p class="cm-note">' + esc(CP.modeNote("full", l.payable_when)) + ' Pay day is the ' + esc(l.pay_day) + 'th.</p>' + (un ? '<p class="cm-note warn">' + esc(un) + '</p>' : '') +
-      '<div class="cm-acts"><button type="button" class="btn" id="tp-csv"' + (rows.length ? '' : ' disabled') + '>Download the list (CSV)</button></div></div>';
+      '<div class="cm-acts"><button type="button" class="btn" id="tp-csv"' + (rows.length ? '' : ' disabled') + '>Download amounts still to pay (CSV)</button></div><p class="cm-note">The list has only what is still to pay. Tutors already paid in full are not in it.</p></div>';
     h += '<section class="cm-sec"><h2 class="cm-h">Tutors <span class="cm-n">' + (l.tutors || []).length + '</span></h2>' +
       ((l.tutors || []).length ? '<div class="card cm-list">' + l.tutors.map(tutorRow).join("") + '</div>' :
         '<div class="card cm-block"><p class="cm-note">No tutors yet. Add tutors in Centre settings, then set their rates under Rates.</p></div>') + '</section>';
@@ -143,7 +143,7 @@
     formShell("Add a bonus or deduction",
       fld("tp-kind", "This is a", '<select id="tp-kind"><option value="bonus">Bonus (adds to the pay)</option><option value="deduction">Deduction (takes off the pay)</option></select>') +
       fld("tp-amt", "Amount (S$)", '<input id="tp-amt" inputmode="decimal" autocomplete="off">') +
-      fld("tp-date", "Belongs to the day", '<input id="tp-date" type="date" value="' + esc(plist.period_to < today ? plist.period_to : today) + '">', "It counts in the pay period that day falls in. A period you have already recorded as paid can’t take a new one: pick a later day.") +
+      fld("tp-date", "Belongs to the day", '<input id="tp-date" type="date" value="' + esc(CP.adjustDefaultDate({ today: today, periodTo: plist.period_to, payments: detail && detail.payments })) + '">', "It counts in the pay period that day falls in. A period you have already recorded as paid can’t take a new one: pick a later day.") +
       fld("tp-reason", "Reason", '<textarea id="tp-reason" maxlength="300"></textarea>', "Kept in the record, never deleted."), "Add it");
     $("tp-form").addEventListener("submit", async function (e) {
       e.preventDefault(); if (busy) return;

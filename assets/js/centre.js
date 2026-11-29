@@ -151,7 +151,7 @@
     var h = r.data || {};
     if (h.status === "setup") {                                                        // a centre still being set up goes on with its wizard
       if (cur && cur.role === "owner") { location.replace("org?id=" + encodeURIComponent(id)); return; }
-      return card('<h2 style="font-size:17px;font-weight:800;margin:0 0 6px">Still being set up</h2><p class="ch-note">The owner is still setting this centre up. Check back soon.</p>');
+      return card('<h2 style="font-size:17px;font-weight:800;margin:0 0 6px">Still being set up</h2><p class="ch-note">The owner is still setting this centre up. Tutor changes and tutors’ requests are shown here once the owner has finished the set-up and launched the centre; until then there is nothing to decide. Check back soon.</p>');
     }
     h.can = h.can || {};
     if (tab === "timetable") { location.replace("centre-timetable?id=" + encodeURIComponent(id)); return; }   // (T3 step 6) an old link or bookmark; any owner / staff may look

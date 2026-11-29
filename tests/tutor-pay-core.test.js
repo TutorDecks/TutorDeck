@@ -45,7 +45,7 @@ test("the My lessons summary: one line per centre, pending counted not valued", 
   assert.strictEqual(s.length, 2); assert.strictEqual(s[0].total, "S$40.00"); assert.strictEqual(s[0].pending, 3); assert.strictEqual(s[0].final, false);
   assert.strictEqual(s[1].final, true); assert.strictEqual(s[0].period, "1 Nov – 30 Nov");
   assert.strictEqual(P.pendingWord(1), "1 lesson pending"); assert.strictEqual(P.pendingWord(4), "4 lessons pending");
-  assert.strictEqual(P.estimateNote(false), "Estimate until the pay run is confirmed"); assert.strictEqual(P.estimateNote(true), "Pay run confirmed");
+  assert.strictEqual(P.estimateNote(false), "Estimate until the pay run is confirmed"); assert.strictEqual(P.estimateNote(true), "Pay run recorded");
 });
 
 test("the monthly page lines: earned, each bonus / deduction with the staff's label, carry only when not zero, total last", () => {

@@ -149,7 +149,7 @@ const noSideways = (page) => page.evaluate(() => document.documentElement.scroll
     const { ctx, page } = await open(b, "phone", "light", centreTutor(0, pay), "my-pay");
     ok(!(await page.$(".mp-les")) && (await callsOf(page, /^tutor_my_pay$/)) === 0, "totals-only centre: no lesson list and the per-lesson function is not asked");
     const lines = (await page.$$eval(".mp-lines li", (e) => e.map((x) => x.textContent.replace(/\s+/g, " ").trim())));
-    ok(lines.some((l) => /Carried over from earlier\s*S\$50\.00/.test(l)) && /Pay run confirmed/.test(await page.textContent(".mp-est")) && !(await page.$(".mp-pend")), "carried-over line, \"Pay run confirmed\", no pending box");
+    ok(lines.some((l) => /Carried over from earlier\s*S\$50\.00/.test(l)) && /Pay run recorded/.test(await page.textContent(".mp-est")) && !(await page.$(".mp-pend")), "carried-over line, \"Pay run confirmed\", no pending box");
     await ctx.close(); }
   { // pay off: a plain message, not a blank page
     const { ctx, page } = await open(b, "phone", "light", centreTutor(0, Object.assign({}, PAY, { month: [] })), "my-pay");

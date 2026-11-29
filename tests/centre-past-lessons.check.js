@@ -30,6 +30,7 @@ function override(cfg) {
       if (nm.indexOf("staff_past_lessons") !== 0 && nm !== "staff_add_past_lessons") return base(nm, a);
       window.__calls.push([nm, a]);
       if (!canAdd && nm !== "staff_past_lessons_options") return res(null, "NOT_ALLOWED: your account can't change the timetable at this centre");
+      if (nm === "staff_past_lessons_enabled") return res({ enabled: !cfg.off, allowed_days: cfg.off ? 0 : 31, can_add: canAdd });
       if (nm === "staff_past_lessons_options") {
         return res({ today: TODAY, enabled: !cfg.off, allowed_days: 31, can_add: canAdd, is_owner: me.role === "owner", earliest: add(TODAY, -31), billing_start: null,
           student: { id: a.p_student, name: "Aiden Tan", level: "P5", created: TODAY, end_date: null },
@@ -106,6 +107,13 @@ const lum = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 *
     ok((await page.locator("#pf-go").innerText()).trim() === "Add 2 lessons", tag + "the button says exactly how many lessons it adds");
     ok(await page.locator("#pf-att").isChecked(), tag + "'Mark them attended' is ticked (attended lessons are the ones invoiced)");
     if (phone) { const h = await page.locator("#pf-go").evaluate((e) => e.getBoundingClientRect().height); ok(h >= 44, tag + "the Add button is at least 44px tall"); }
+    // B9-FIX F3: a refused day says why at once (today, the future, too far back), not only when Add is pressed
+    for (const [off, re, lbl] of [[0, /Today can.t be added here/, "today"], [3, /is in the future/, "a future day"], [-45, /too far back/, "a day beyond the limit"]]) {
+      await page.fill("#pf-day", plus(TODAY, off)); await page.click("#pf-addday");
+      await page.waitForFunction((r) => { const e = document.querySelector("#pf-e-dates"); return e && !e.hidden && new RegExp(r).test(e.textContent); }, re.source);
+      ok(await page.locator("#pf-go").isDisabled(), tag + lbl + ": the reason is shown and Add stays off");
+      await page.click('[data-rm="' + plus(TODAY, off) + '"]'); await page.waitForFunction(() => document.querySelector("#pf-e-dates").hidden || !document.querySelector("#pf-e-dates").textContent || true);
+    }
     // a refused row stops the whole call
     await page.fill("#pf-day", plus(TODAY, -20)); await page.click("#pf-addday");
     await page.waitForFunction(() => /can’t be added/.test(document.querySelector("#pf-pre").textContent));
@@ -146,11 +154,12 @@ const lum = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 *
     await page.waitForFunction(() => /already on the timetable/.test(document.querySelector("#pf-pre").textContent));
     ok(await page.locator("#pf-go").isDisabled(), "idempotent: the same days again say 'already on the timetable' and there is nothing to add");
     ok(errs.length === 0, "pattern: no console errors " + errs.join("|")); await ctx.close(); }
-  // switched off / no permission
+  // switched off (B9-FIX F4: the buttons are hidden; opening the form anyway says it is switched off) / no permission
   { const { ctx, page } = await open(browser, Object.assign({ off: true }, OWNER), {});
-    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-past"); await page.click("#sl-past"); await page.waitForSelector("#pl-pick button"); await page.click("#pl-pick button");
-    await page.waitForFunction(() => /switched on adding past lessons/.test(document.querySelector("#pl-b").textContent));
-    ok(await page.locator("#pf").count() === 0, "off (0 days): the sheet says the centre hasn't switched it on and shows no form"); await ctx.close(); }
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-past", { state: "attached" }); await page.waitForFunction(() => document.querySelector("#sl-past").hidden);
+    ok(await page.locator("#sl-past").isHidden() && await page.locator("#tt-past").isHidden(), "off (0 days): both Add past lessons buttons are hidden");
+    await page.evaluate(() => window.CentrePastLessons.open("c1", {}, null)); await page.waitForFunction(() => /switched off at this centre/.test(document.querySelector("#pl-b").textContent));
+    ok(await page.locator("#pf").count() === 0 && await page.locator("#pl-pick button").count() === 0, "off (0 days): opened by other means, the sheet says it is switched off and lists no students"); await ctx.close(); }
   { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "staff", ["manage_students"])] }, {});
     await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForTimeout(600);
     ok(await page.locator("#sl-past").isHidden(), "front desk (no manage_timetable): the button is not there"); await ctx.close(); }

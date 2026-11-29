@@ -157,6 +157,9 @@
       { path: "billing.deposit.refund_approved_by", keywords: ["approve refund", "four eyes", "two people", "second approver", "who approves", "credit refund"], keywords: ["approve refund", "four eyes", "two people", "second approver", "who approves", "credit refund"], label: "Refunds are approved by", type: "select", options: [
         o("owner", "The owner"), o("staff", "Any staff member who handles that kind of refund"), o("four_eyes", "Someone other than the person who asked")],
         help: "Deposit refunds are handled by the owner and staff who issue invoices; refunds of family credit by the owner and staff who record payments. A refund is paid and recorded only after it is approved. “Someone other than the person who asked” needs a second approver: it can be chosen only while the centre has the owner, a staff member who issues invoices and a staff member who records payments, all switched on. If one of them is later removed, switched off or loses that permission, TutorDeck changes this back to “The owner” and tells the owner." },
+      { path: "billing.deposit.refund_started_by", keywords: ["start refund", "ask refund", "who can refund", "release deposit", "request refund"], parent: ["billing.deposit.mode"], label: "Who can start a deposit refund", type: "select", show: depOn, options: [
+        o("owner", "Only the owner"), o("issue_invoices", "The owner and staff who issue invoices"), o("record_payments", "The owner and staff who record payments")],
+        help: "Starting a refund means asking to release a student's deposit (refund, keep or set off). Who then approves it is the next question, and stays as you set it. Changes apply from today." },
       { type: "group", label: "Late fees", keywords: ["late fee", "overdue", "penalty", "unpaid", "fine"], help: LATE_HELP },
       { path: "billing.late_fee.enabled", keywords: ["overdue", "penalty", "unpaid", "fine", "charge for late payment", "late payment"], keywords: ["overdue", "penalty", "unpaid", "fine", "charge for late payment", "late payment"], label: "Late fee", type: "toggle" },
       { path: "billing.late_fee.repeat", keywords: ["overdue", "penalty", "recurring", "monthly", "once"], parent: ["billing.late_fee.enabled"], keywords: ["overdue", "penalty", "recurring", "monthly", "once"], parent: ["billing.late_fee.enabled"], label: "How often", type: "select", show: lfOn, options: [
@@ -340,7 +343,7 @@
         proration: "by_remaining", sibling_discount: { type: "none", percent_bp: 1000, fixed_cents: 500 }, adhoc_discounts: true,
         one_off_fees: { registration_cents: 0, deposit_cents: 0, materials_cents: 0 }, trials: { charged: false },
         deposit: { mode: "none", percent_bp: 5000, taxable: false, due: "with_first_invoice", waived_by: "owner", top_up: false, release: "admin_decides",
-          forfeit_notice_days: 0, set_off_unpaid: false, final_month: false, refund_approved_by: "owner" },
+          forfeit_notice_days: 0, set_off_unpaid: false, final_month: false, refund_approved_by: "owner", refund_started_by: "issue_invoices" },
         late_fee: { enabled: false, repeat: "once", type: "fixed", amount_cents: 1000, percent_bp: 500, after_days: 7, cap_cents: 0, show_as: "own_invoice", waived_by: "owner" } },
       invoicing: { grouping: "family", generate: { mode: "day_of_month", day: 1, days_before: 7 }, due_days: 7, review_before_sending: true,
         delivery: { share_link: true },

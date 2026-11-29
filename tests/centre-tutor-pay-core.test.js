@@ -164,15 +164,17 @@ test("the manual pay list: only people still owed money, plain amounts, safe in 
   assert.deepEqual(rows[0], ["Tali Tan", "Employee", "220.00", "Tutor pay November 2026", "1 Nov 2026 to 30 Nov 2026"]);
   assert.equal(rows[1][2], "1234.56", "no thousands separator: a bank upload would choke on it");
   const csv = P.buildCsv(list).split("\r\n");
-  assert.equal(csv[0], "Payee,Employment,Amount (S$),Reference,Period");
-  assert.equal(csv[1], "Tali Tan,Employee,220.00,Tutor pay November 2026,1 Nov 2026 to 30 Nov 2026");
-  assert.equal(csv[2], '"Tom, ""TJ"" Lee",Freelancer,1234.56,Tutor pay November 2026,1 Nov 2026 to 30 Nov 2026', "commas and quotes are escaped");
-  assert.ok(csv[3].startsWith("\"'=HYPERLINK(\"\"http://x\"\")\"") || csv[3].startsWith("'=HYPERLINK"), "a name that starts with = can't run as a formula: " + csv[3]);
-  assert.equal(csv.length, 5, "header + 3 rows + trailing newline");
+  assert.equal(csv[0], "Amounts still to pay for 1 Nov 2026 to 30 Nov 2026. Tutors already paid in full are not listed.", "B9-FIX F12: the file says what it lists");
+  assert.equal(csv[1], "Payee,Employment,Amount (S$),Reference,Period");
+  assert.equal(csv[2], "Tali Tan,Employee,220.00,Tutor pay November 2026,1 Nov 2026 to 30 Nov 2026");
+  assert.equal(csv[3], '"Tom, ""TJ"" Lee",Freelancer,1234.56,Tutor pay November 2026,1 Nov 2026 to 30 Nov 2026', "commas and quotes are escaped");
+  assert.ok(csv[4].startsWith("\"'=HYPERLINK(\"\"http://x\"\")\"") || csv[4].startsWith("'=HYPERLINK"), "a name that starts with = can't run as a formula: " + csv[4]);
+  assert.match(csv[4], /,Not set,/, "B9-FIX F12: an unknown employment type says Not set instead of an empty column");
+  assert.equal(csv.length, 6, "note + header + 3 rows + trailing newline");
   assert.ok(!/bank|account|paynow number|uen/i.test(csv.join("\n").replace(/Bank transfer/i, "")), "no bank detail column");
   assert.equal(P.csvTotal(list), 22000 + 123456 + 100);
   assert.equal(P.csvName(list), "tutor-pay-2026-11.csv");
-  assert.equal(P.buildCsv({ month: "2026-11-01", tutors: [] }), "Payee,Employment,Amount (S$),Reference,Period\r\n");
+  assert.equal(P.buildCsv({ month: "2026-11-01", tutors: [] }), "Amounts still to pay. Tutors already paid in full are not listed.\r\nPayee,Employment,Amount (S$),Reference,Period\r\n");
   assert.equal(P.csvCell("+1"), "'+1"); assert.equal(P.csvCell("-1"), "'-1"); assert.equal(P.csvCell("@a"), "'@a"); assert.equal(P.csvCell("plain"), "plain"); assert.equal(P.csvCell(null), "");
   assert.equal(P.amountCsv(5), "0.05"); assert.equal(P.amountCsv(100000000), "1000000.00");
 });
@@ -191,4 +193,12 @@ test("the database's refusals in plain words", () => {
   assert.match(e("Failed to fetch"), /Couldn’t reach the server/);
   assert.match(e(""), /Something went wrong/);
   assert.equal(P.isMissing({ code: "PGRST202" }), true); assert.equal(P.isMissing({ code: "42501" }), false);
+});
+
+test("B9-FIX F7: the bonus date is pre-filled with a day the database will accept", () => {
+  assert.equal(P.adjustDefaultDate({ today: "2026-11-29", periodTo: "2026-11-30", payments: [] }), "2026-11-29", "period still open: today");
+  assert.equal(P.adjustDefaultDate({ today: "2026-12-05", periodTo: "2026-11-30", payments: [] }), "2026-11-30", "period over, nothing recorded: its last day");
+  assert.equal(P.adjustDefaultDate({ today: "2026-12-05", periodTo: "2026-11-30", payments: [{ kind: "payment", reversed: false }] }), "2026-12-01", "pay recorded: the first day after the period");
+  assert.equal(P.adjustDefaultDate({ today: "2026-11-29", periodTo: "2026-11-30", payments: [{ kind: "payment", reversed: false }] }), "2026-12-01", "recorded early: still the day after");
+  assert.equal(P.adjustDefaultDate({ today: "2026-12-05", periodTo: "2026-11-30", payments: [{ kind: "payment", reversed: true }, { kind: "reversal" }] }), "2026-11-30", "a reversed payment frees the period again");
 });

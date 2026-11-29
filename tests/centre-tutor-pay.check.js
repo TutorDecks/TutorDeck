@@ -157,7 +157,7 @@ const confirmDlg = async (page) => { await page.waitForSelector(".td-dlg"); awai
     const dl = page.waitForEvent("download");
     await page.click("#tp-csv"); const d = await dl;
     const csv = fs.readFileSync(await d.path(), "utf8");
-    ok(/^﻿Payee,Employment,Amount \(S\$\),Reference,Period/.test(csv) && /Tutor Tia,Employee,2\d\d\.00,Tutor pay /.test(csv), tag + "the CSV lists who is owed what");
+    ok(/^\ufeffAmounts still to pay for [^\r\n]*Tutors already paid in full are not listed\.\r?\nPayee,Employment,Amount \(S\$\),Reference,Period/.test(csv) && /Tutor Tia,Employee,2\d\d\.00,Tutor pay /.test(csv), tag + "the CSV lists who is owed what");
     ok(!/Tutor Tom/.test(csv), tag + "a tutor owed nothing is not on the list");
     ok(!/account|bank|uen/i.test(csv.split("\n").slice(1).join("")), tag + "no bank details in the list");
     ok(await calls(page, "centre_tutor_pay_export_log") === 1, tag + "the export was logged in the audit log");
