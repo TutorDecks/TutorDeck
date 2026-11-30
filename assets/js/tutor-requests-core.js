@@ -25,10 +25,10 @@
       case "revert": return "Put back to its usual time";
       case "cancel": return "Cancel the lesson (the family is not charged)";
       case "add_lesson": return "Add a lesson on " + when(r.new_date, r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "");
-      case "save_slot": return r.slot_id ? "Change the weekly slot to " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "")
+      case "save_slot": return r.slot_id ? "Change the weekly slot to every " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "")
                                         : "Add a weekly slot on " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "");
       case "stop_slot": return "Stop the weekly slot";
-      case "slot_change": return "Change the weekly slot to " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "") + " from " + dayText(r.from_date);
+      case "slot_change": return "Change the weekly slot to every " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "") + " from " + dayText(r.from_date);
       case "slot_stop": return "Stop the weekly slot from " + dayText(r.from_date);
       case "generate": return "Create lessons from " + dayText(r.from_date) + " to " + dayText(r.to_date);
       case "link": return (r.link ? "Set the online link" : "Remove the online link") + (r.link_scope === "lesson" ? " for this lesson" : " for this student");
@@ -48,7 +48,7 @@
   function now(r) {
     if (!r) return "";
     if (r.lesson_date && (r.kind === "postpone" || r.kind === "revert" || r.kind === "cancel" || (r.kind === "link" && r.link_scope === "lesson"))) return "Now " + when(r.lesson_date, r.start_time);
-    if (r.slot_id && (r.kind === "save_slot" || r.kind === "stop_slot" || r.kind === "slot_change" || r.kind === "slot_stop") && r.slot_start) return "Now every " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.slot_start) + (r.slot_end ? " – " + timeText(r.slot_end) : "");
+    if (r.slot_id && (r.kind === "save_slot" || r.kind === "stop_slot" || r.kind === "slot_change" || r.kind === "slot_stop") && r.slot_start) return "Now every " + (WDM[Number(r.slot_weekday != null ? r.slot_weekday : r.weekday)] || "") + " " + timeText(r.slot_start) + (r.slot_end ? " – " + timeText(r.slot_end) : "");
     return "";
   }
   var STATUS = {
@@ -93,6 +93,13 @@
       default: return "";
     }
   }
+  // The short line under a finished request in the LIST (the reason staff typed, so the tutor sees it without opening the request)
+  function listNote(r) {
+    if (!r || !r.status || r.status === "pending") return "";
+    if (r.status === "declined") return "Declined" + (r.decision_reason ? ": " + r.decision_reason : "");
+    if (r.status === "no_longer_possible") return outcome(r);
+    return "";
+  }
   function waitingCount(rows) { return (rows || []).filter(function (r) { return r.status === "pending"; }).length; }
   // The toast after a tutor asks (the database answered requested = true)
   function sentText(r) { return "Request sent. Nothing changes until an admin approves it. You can follow it under “My requests”."; }
@@ -126,6 +133,6 @@
     if (v.length > 500 || !/^https:\/\/[^\s]+$/.test(v)) return { error: "Please paste a link that starts with https:// and has no spaces." };
     return { link: v };
   }
-  return { ask: ask, headline: headline, now: now, status: status, asked: asked, expires: expires, outcome: outcome, staffOutcome: staffOutcome, waitingCount: waitingCount, sentText: sentText, homeNote: homeNote,
+  return { ask: ask, headline: headline, now: now, status: status, asked: asked, expires: expires, outcome: outcome, listNote: listNote, staffOutcome: staffOutcome, waitingCount: waitingCount, sentText: sentText, homeNote: homeNote,
            decideErrorText: decideErrorText, approveResult: approveResult, linkCheck: linkCheck, dayText: dayText, timeText: timeText, when: when, plural: plural };
 });

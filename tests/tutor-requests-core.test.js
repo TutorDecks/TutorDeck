@@ -12,7 +12,7 @@ test("ask: every kind says what is wanted, in plain words", () => {
   assert.strictEqual(R.ask(row({ kind: "cancel" })), "Cancel the lesson (the family is not charged)");
   assert.strictEqual(R.ask(row({ kind: "add_lesson", new_date: "2026-12-05", new_start: "14:00:00", new_end: "15:30:00" })), "Add a lesson on Sat 5 Dec 2:00 pm – 3:30 pm");
   assert.strictEqual(R.ask(row({ kind: "save_slot", slot_id: null, weekday: "2", new_start: "16:00:00", new_end: "17:00:00" })), "Add a weekly slot on Wednesday 4:00 pm – 5:00 pm");
-  assert.strictEqual(R.ask(row({ kind: "save_slot", slot_id: "s1", weekday: "0", new_start: "09:00:00", new_end: "10:00:00" })), "Change the weekly slot to Monday 9:00 am – 10:00 am");
+  assert.strictEqual(R.ask(row({ kind: "save_slot", slot_id: "s1", weekday: "0", new_start: "09:00:00", new_end: "10:00:00" })), "Change the weekly slot to every Monday 9:00 am – 10:00 am");
   assert.strictEqual(R.ask(row({ kind: "stop_slot", slot_id: "s1" })), "Stop the weekly slot");
   assert.strictEqual(R.ask(row({ kind: "generate", from_date: "2026-11-27", to_date: "2026-12-24" })), "Create lessons from Fri 27 Nov to Thu 24 Dec");
   assert.strictEqual(R.ask(row({ kind: "link", link: "https://meet.example.com/x", link_scope: "student" })), "Set the online link for this student");
@@ -112,4 +112,18 @@ test("nothing a request says is about money", () => {
   const rows = ["postpone", "revert", "cancel", "add_lesson", "save_slot", "stop_slot", "generate", "link"].map((k) => row({ kind: k, new_date: "2026-12-04", new_start: "17:00:00", new_end: "18:00:00", weekday: "1", slot_id: "s", slot_start: "16:00:00", lesson_date: "2026-12-01", start_time: "16:00:00", from_date: "2026-11-27", to_date: "2026-12-24", link: "https://x.test/y", link_scope: "lesson" }));
   const all = JSON.stringify(rows.map((r) => [R.ask(r), R.headline(r, true), R.headline(r, false), R.now(r), R.status(r, true), R.outcome(Object.assign({}, r, { status: "declined", decision_reason: "No" }))]));
   assert.ok(!/\b(rate|price|amount|paid|compensation|charge|fee|cents)\b/i.test(all), "no money word");
+});
+
+test("B13: a slot change says what the slot is NOW (its own day), then what is asked", () => {
+  const r = { kind: "slot_change", slot_id: "s1", weekday: "3", slot_weekday: "1", slot_start: "16:00:00", slot_end: "17:00:00", new_start: "16:00:00", new_end: "17:00:00", from_date: "2026-12-10" };
+  assert.strictEqual(R.now(r), "Now every Tuesday 4:00 pm – 5:00 pm");
+  assert.match(R.ask(r), /^Change the weekly slot to every Thursday 4:00 pm – 5:00 pm from /);
+  assert.strictEqual(R.now({ ...r, kind: "slot_stop", slot_weekday: "3" }), "Now every Thursday 4:00 pm – 5:00 pm", "a stop keeps the slot's own day");
+  assert.strictEqual(R.now({ ...r, slot_weekday: undefined }), "Now every Thursday 4:00 pm – 5:00 pm", "an older answer without slot_weekday falls back to the old behaviour");
+});
+test("B13: the list row carries the staff's reason for a declined request", () => {
+  assert.strictEqual(R.listNote({ status: "declined", decision_reason: "Please keep Tuesdays" }), "Declined: Please keep Tuesdays");
+  assert.strictEqual(R.listNote({ status: "declined" }), "Declined");
+  assert.match(R.listNote({ status: "no_longer_possible", decision_reason: "It is too close" }), /^Couldn't be done: it is too close/);
+  assert.strictEqual(R.listNote({ status: "pending" }), ""); assert.strictEqual(R.listNote({ status: "approved" }), ""); assert.strictEqual(R.listNote(null), "");
 });

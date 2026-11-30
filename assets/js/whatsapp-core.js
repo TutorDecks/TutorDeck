@@ -229,6 +229,25 @@
     payment_problem: "Meta billing problem", rate_limit: "Meta’s rate limit", network: "No answer from Meta", meta_declined: "Meta chose not to deliver it", not_allowed_number: "Not on the test number’s allowed list", template_too_long: "The template is too long"
   };
   function reasonText(code) { if (!code) return ""; if (REASONS[code]) return REASONS[code]; var m = /^http_(\d+)$/.exec(code); return m ? "Meta answered " + m[1] : String(code).replace(/_/g, " "); }
+  // What "Check templates with Meta" tells the person, in plain words. d = the server's answer ({ ok, test_mode, statuses: { kind: { status, detail } } }).
+  function templateCheckWords(d) {
+    d = d || {};
+    if (d.test_mode) return { text: "Test mode: nothing is checked with Meta.", ok: false };
+    var st = d.statuses || {}, kinds = Object.keys(st);
+    if (!kinds.length) return { text: "Nothing to check yet: switch a message type on first.", ok: false };
+    var unchecked = kinds.filter(function (k) { return st[k].status === "unchecked"; });
+    if (unchecked.length === kinds.length) {
+      var c = String(st[unchecked[0]].detail || ""), m = /^meta_(\d+)$/.exec(c), h = /^http_(\d+)$/.exec(c);
+      var why = c === "token_invalid" ? "Meta did not accept the access token (it is not valid any more). Replace the access token, then check again."
+        : m ? "Meta answered with error " + m[1] + ", so the templates could not be checked."
+        : h ? "Meta answered " + h[1] + ", so the templates could not be checked."
+        : c === "network" ? "There was no answer from Meta, so the templates could not be checked. Try again in a moment."
+        : "Meta did not give an answer, so the templates could not be checked.";
+      return { text: why, ok: false };
+    }
+    var ok = kinds.filter(function (k) { return st[k].status === "approved"; }).length, bad = kinds.length - ok;
+    return { text: "Checked with Meta: " + ok + " approved" + (bad ? ", " + bad + " need attention (see below)." : "."), ok: bad === 0 };
+  }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many || one + "s"); }
   function queueLine(s) {
     if (!s) return "";
@@ -263,5 +282,5 @@
     GRAPH_VERSION: GRAPH_VERSION, DEFAULTS: DEFAULTS, TEMPLATES: TEMPLATES, OPT_OUT: OPT_OUT, templateFor: templateFor, checkTemplates: checkTemplates, waNumber: waNumber, maskPhone: maskPhone, validStaffNumber: validStaffNumber,
     dateShort: dateShort, dateLong: dateLong, timeText: timeText, money: money, cleanParam: cleanParam, fieldValues: fieldValues, paramsFor: paramsFor, buildMessage: buildMessage, previewText: previewText, blanksIn: blanksIn,
     ERRORS: ERRORS, classifyMeta: classifyMeta, templateStatus: templateStatus, TEMPLATE_WORDS: TEMPLATE_WORDS, isStop: isStop, STATUS_TEXT: STATUS_TEXT, RESULT_TEXT: RESULT_TEXT, REASONS: REASONS, reasonText: reasonText,
-    plural: plural, queueLine: queueLine, sentLine: sentLine, errorText: errorText };
+    plural: plural, queueLine: queueLine, sentLine: sentLine, templateCheckWords: templateCheckWords, errorText: errorText };
 });

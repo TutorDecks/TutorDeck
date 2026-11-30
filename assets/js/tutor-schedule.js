@@ -564,7 +564,7 @@
     box.innerHTML = '<div class="card tt-list sc-slot">' + reqs.map(function (r) {
       var st = RC.status(r, false);
       return '<button type="button" class="sc-tap" data-req="' + esc(r.request_id) + '"><span class="tt-main"><span class="tt-name">' + esc(RC.headline(r, false)) + '</span><span class="tt-sub">' +
-        esc(RC.ask(r) + (r.status === "pending" ? " · " + RC.expires(r, today) : "")) + '</span></span><span class="tt-chip ' + esc(st.tone) + '">' + esc(st.text) + '</span>' + chev() + '</button>';
+        esc(RC.ask(r) + (r.status === "pending" ? " · " + RC.expires(r, today) : "")) + '</span>' + (RC.listNote(r) ? '<span class="tt-sub tt-why">' + esc(RC.listNote(r)) + '</span>' : '') + '</span><span class="tt-chip ' + esc(st.tone) + '">' + esc(st.text) + '</span>' + chev() + '</button>';
     }).join("") + '</div>';
   }
   function openReqSheet(r, trigger) {

@@ -68,3 +68,20 @@ test("b9 pack: the can_start marker names centre_deposit_start_rule (where the t
   assert.ok(sql.includes("proname='centre_deposit_can_start' and prosrc like '%centre_deposit_start_rule%'"));
   assert.ok(!sql.includes("proname='centre_deposit_can_start' and prosrc like '%refund_started_by%'"));
 });
+
+test("docs/orchestrator/dev-apply-pack-b13.sql is up to date, is DEV-only and carries migration_b13_fix verbatim", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-b13.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-b13.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b13.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  assert.ok(sql.includes(fs.readFileSync(path.join(__dirname, "../db/migration_b13_fix.sql"), "utf8").trim()), "the migration is in the pack verbatim");
+  assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b/i);
+  assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b13.md")), "the plain-words page exists");
+  // every function the post-check looks at carries the marker INSIDE its own body (a marker in a comment elsewhere would pass a stale function)
+  const mig = fs.readFileSync(path.join(__dirname, "../db/migration_b13_fix.sql"), "utf8");
+  for (const f of ["family_stale_drafts", "family_card", "family_get", "wa_connection_get", "wa_claim", "stmt_queue", "tutor_slot_change_do", "family_merge_undo_blocked"]) {
+    const at = mig.indexOf("create or replace function public." + f + "("), o = mig.indexOf("$$", at), c = mig.indexOf("$$", o + 2);
+    assert.ok(at >= 0 && mig.slice(o, c).includes("B13-FIX"), f + " carries the B13-FIX marker in its own body");
+  }
+});

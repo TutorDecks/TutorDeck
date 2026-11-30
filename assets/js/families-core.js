@@ -47,6 +47,8 @@
     var w = p.will_move || {}, i = p.impacts || {}, keep = p.keep || {}, ab = p.absorb || {}, out = [];
     out.push({ k: "students", text: plural(w.students || 0, "student", "students") + (ab.students && ab.students.length ? " (" + names(ab.students) + ")" : "") + ((w.students || 0) === 1 ? " moves" : " move") + " to " + (keep.name || "the surviving family") });
     out.push({ k: "guardians", text: plural(w.guardians || 0, "parent or guardian", "parents and guardians") + ((w.guardians || 0) === 1 ? " moves" : " move") + " too" + (w.billing_contacts ? ", " + plural(w.billing_contacts, "billing contact", "billing contacts") + " kept" : "") });
+    var bn = w.billing_contact_names || [], kn = w.keep_billing_contact_names || [];
+    if (bn.length) out.push({ k: "billing", text: "Billing contact" + (bn.length === 1 ? "" : "s") + " " + bn.join(", ") + (bn.length === 1 ? " keeps" : " keep") + " the billing flag" + (kn.length ? " and sits next to " + kn.join(", ") + ", who " + (kn.length === 1 ? "is" : "are") + " already a billing contact of " : " in ") + (keep.name || "the surviving family") });
     out.push({ k: "credit", text: "Family credit " + money(w.credit_cents || 0) + " is added to " + money((keep.credit_cents) || 0) + ", giving " + money((p.after || {}).credit_cents || 0) });
     out.push({ k: "deposits", text: "Deposits held " + money(w.deposits_held_cents || 0) + " count under the merged family (total " + money((p.after || {}).deposits_held_cents || 0) + ")" });
     out.push({ k: "open", text: plural(w.open_invoices || 0, "unpaid invoice", "unpaid invoices") + " of " + (ab.name || "the other family") + " " + ((w.open_invoices || 0) === 1 ? "keeps its" : "keep their") + " number and its original family, and can still be paid" });
@@ -99,6 +101,16 @@
     return f.map(function (x) { return x.name; }).join(" and ") + " share a phone number ending …" + (h.phone_end || "");
   }
 
+  // "Family credit S$40.00 (S$0.00 free: reserved by an approved refund)": the free part only when something is reserved
+  function creditLine(f) {
+    f = f || {};
+    var total = f.credit_cents || 0, res = f.credit_reserved_cents || 0;
+    return money(total) + (res > 0 ? " (" + money(f.credit_free_cents != null ? f.credit_free_cents : Math.max(total - res, 0)) + " free: " + money(res) + " reserved by an approved refund)" : "");
+  }
+  // The badge on the Families button: what the number counts
+  function hintBadge(n) { return n ? plural(n, "possible match", "possible matches") : ""; }
+  // A merged-away family in the list
+  function mergedNote(f) { return f && f.merged_into ? "Merged into " + (f.merged_into_name || "another family") : ""; }
   // The database's refusals in plain words.
   function errorText(err) {
     var m = String((err && err.message) || err || "");
@@ -119,5 +131,5 @@
   function isMissing(err) { return !!err && (err.code === "42883" || err.code === "PGRST202" || /does not exist|Could not find the function/i.test(err.message || "")); }
 
   return { PAGE_SIZE: PAGE_SIZE, money: money, parseCents: parseCents, checkReason: checkReason, suggestSurvivor: suggestSurvivor, mergeLines: mergeLines, moveLines: moveLines,
-           checkSplit: checkSplit, suggestName: suggestName, eventTitle: eventTitle, eventDetail: eventDetail, hintText: hintText, errorText: errorText, isMissing: isMissing, plural: plural };
+           checkSplit: checkSplit, suggestName: suggestName, eventTitle: eventTitle, eventDetail: eventDetail, hintText: hintText, creditLine: creditLine, hintBadge: hintBadge, mergedNote: mergedNote, errorText: errorText, isMissing: isMissing, plural: plural };
 });

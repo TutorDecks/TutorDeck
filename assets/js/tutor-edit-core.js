@@ -88,12 +88,21 @@
     return { args: { p_slot: f.slot, p_from: f.from, p_reason: why || null }, outcome: oc };
   }
 
+  // "1 lesson stays as it is: Mon 8 Dec 4:00 pm, already marked." Says WHICH lessons stay (the database sends up to five) and why; older answers have only the count.
+  var KEPT_WHY = { marked: "already marked", paid: "already paid", invoiced: "already invoiced", started: "already started", other: "not moved" };
+  function clock(t) { var m = /^(\d{1,2}):(\d{2})/.exec(String(t || "")); if (!m) return ""; var h = +m[1]; return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "am" : "pm"); }
+  function keptText(d) {
+    var n = d.lessons_kept || 0, list = d.kept_list || [], head = plural(n, "lesson stays", "lessons stay") + " as " + (n === 1 ? "it is" : "they are");
+    if (!list.length) return head + " (marked, paid or already started).";
+    var bits = list.map(function (k) { var w = KEPT_WHY[k.why] || KEPT_WHY.other; return dayLabel(k.date) + " " + clock(k.start) + (n === 1 ? ", " + w : " (" + w + ")"); });
+    return head + ": " + bits.join(", ") + (n > list.length ? " and " + (n - list.length) + " more" : "") + ".";
+  }
   // What the database answered, in plain words, for the toast.
   function changeResult(d) {
     d = d || {};
     var out = "Weekly slot changed from " + dayLabel(d.from) + ".";
     if (d.lessons_moved) out += " " + plural(d.lessons_moved, "coming lesson was", "coming lessons were") + " moved.";
-    if (d.lessons_kept) out += " " + plural(d.lessons_kept, "lesson stays", "lessons stay") + " as " + (d.lessons_kept === 1 ? "it is" : "they are") + " (marked, paid or already started).";
+    if (d.lessons_kept) out += " " + keptText(d);
     if (d.awaiting_centre) out += " Your centre will confirm the details.";
     return out;
   }
@@ -102,7 +111,7 @@
     if (!d.stopped) return "That weekly slot was already stopped.";
     var out = "Weekly slot stops from " + dayLabel(d.stop_from) + ".";
     if (d.lessons_cancelled) out += " " + plural(d.lessons_cancelled, "coming lesson was", "coming lessons were") + " cancelled, with no charge to the family.";
-    if (d.lessons_kept) out += " " + plural(d.lessons_kept, "lesson stays", "lessons stay") + " as " + (d.lessons_kept === 1 ? "it is" : "they are") + " (marked, paid or already started).";
+    if (d.lessons_kept) out += " " + keptText(d);
     return out;
   }
   // What a weekly slot says about its dates: "From Mon 7 Dec", "Until Sun 6 Dec" (the day before it stops) or "".

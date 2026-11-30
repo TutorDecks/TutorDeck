@@ -54,7 +54,7 @@ function override(cfg) {
           n === "tutor_add_lesson" ? { lesson_id: "new1", lesson_date: a.p_date, start_time: a.p_start + ":00", end_time: a.p_end + ":00", awaiting_centre: !!cfg.awaiting }
           : n === "tutor_save_slot" ? { slot_id: a.p_slot || "slnew", added: !a.p_slot, lessons_left: a.p_slot ? 2 : 0, awaiting_centre: !!cfg.awaiting }
           : n === "tutor_stop_slot" ? { stopped: 1, lessons_left: 2 }
-          : n === "tutor_slot_change" ? { slot_id: "slnew", old_slot_id: a.p_slot, from: a.p_from, lessons_moved: 2, lessons_kept: 1, awaiting_centre: !!cfg.awaiting }
+          : n === "tutor_slot_change" ? { slot_id: "slnew", old_slot_id: a.p_slot, from: a.p_from, lessons_moved: 2, lessons_kept: 1, kept_list: [{ date: "2030-02-04", start: "16:00:00", why: "marked" }], awaiting_centre: !!cfg.awaiting }
           : n === "tutor_slot_stop" ? { stopped: 1, stop_from: a.p_from, lessons_cancelled: 2, lessons_kept: 1 }
           : { from: a.p_from, to: a.p_to, created: 7, skipped: 3, holidays: 1, ended: 0, too_soon: 1, not_assigned: 0, awaiting_centre: cfg.awaiting ? 2 : 0, slots: 2 } }); }, 150); });
       }
@@ -356,6 +356,7 @@ const MONEY = /(S\$|\$\s?\d|\bprice\b|\brate\b|\bpaid\b|\bamount\b|\bcompensatio
     ok(chips.includes("Waiting for approval") && chips.includes("Cancelled"), tag + ": a lesson with a waiting request shows 'Waiting for approval' (" + chips.join(",") + ")");
     ok(!(await page.$("#sc-reqs-h[hidden]")) && (await page.$$("#sc-reqs .sc-tap")).length === 4, tag + ": My requests lists the four requests");
     const reqText = await page.textContent("#sc-reqs");
+    ok(/Declined: We need that lesson to go ahead/.test(reqText), tag + ": (B13) the reason a request was declined is on the LIST row, not only inside the request");
     ok(/Waiting for an admin/.test(reqText) && /Declined/.test(reqText) && /No longer possible/.test(reqText) && /Approved/.test(reqText) && /Runs out in/.test(reqText), tag + ": each request has its status in plain words");
     ok(!MONEY.test(await page.evaluate(() => document.body.innerText)), tag + ": no money word anywhere on the page");
     // a lesson you can ask about

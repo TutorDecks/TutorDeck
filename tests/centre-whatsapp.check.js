@@ -18,10 +18,11 @@ function override(cfg) {
   var NOW = new Date().toISOString();
   function fresh() {
     return { secrets: cfg.noSecrets ? {} : { access_token: "9XyZ" }, ids: cfg.noIds ? null : { phone_number_id: "100000000000001", business_account_id: "200000000000002" }, sentToday: 0, log: [
+        { id: 4, at: NOW, kind: "invoice", template: "invoice", result: "test_sent", detail: null, attempt: 1, to_masked: "+65****321", invoice_number: "INV-4", by: null, automatic: true, message_id: "wamid.FAKE123" },
         { id: 3, at: NOW, kind: "invoice", template: "invoice", result: "delivered", detail: null, attempt: 1, to_masked: "+65****234", invoice_number: "INV-0", by: null, automatic: true },
         { id: 2, at: NOW, kind: "lesson_reminder", template: "lesson_reminder:custom", result: "sent", detail: null, attempt: 1, to_masked: "+65****567", invoice_number: null, by: null, automatic: true },
         { id: 1, at: NOW, kind: "invoice", template: "invoice", result: "held", detail: "template_pending", attempt: null, to_masked: "+65****890", invoice_number: "INV-9", by: null, automatic: true }],
-      q: [{ id: "q1", kind: "invoice", status: "queued", reason: null, attempts: 0, requested_at: NOW, invoice_number: "INV-1", family: "Lim Family", to_masked: "+65****001", by: "Olivia Owner", automatic: false },
+      q: cfg.emptyQueue ? [] : [{ id: "q1", kind: "invoice", status: "queued", reason: null, attempts: 0, requested_at: NOW, invoice_number: "INV-1", family: "Lim Family", to_masked: "+65****001", by: "Olivia Owner", automatic: false },
         { id: "q2", kind: "overdue", reminder_no: 1, status: "queued", reason: null, attempts: 0, requested_at: NOW, invoice_number: "INV-2", family: "Tan Family", to_masked: "+65****002", by: null, automatic: true },
         { id: "q3", kind: "receipt", status: "held", reason: "template_pending", attempts: 0, requested_at: NOW, invoice_number: null, family: "Ong Family", to_masked: "+65****003", by: null, automatic: true },
         { id: "q4", kind: "staff_alert", what: "moved", status: "sent", reason: null, attempts: 1, requested_at: NOW, family: null, to_masked: "+65****009", by: null, automatic: true },
@@ -37,8 +38,9 @@ function override(cfg) {
   function save(s) { localStorage.setItem("__cw", JSON.stringify(s)); }
   function res(d, e) { return Promise.resolve({ data: d == null ? null : d, error: e ? { message: e } : null }); }
   function conn(s) {
-    var sec = {}; ["access_token", "app_secret", "verify_token"].forEach(function (k) { sec[k] = s.secrets[k] ? { saved: true, ends: "..." + s.secrets[k], saved_at: NOW } : { saved: false }; });
-    return { connected: !!s.ids, phone_number_id: s.ids && s.ids.phone_number_id, business_account_id: s.ids && s.ids.business_account_id, hook_key: s.ids ? "0123456789abcdef0123456789abcdef" : null, secrets: sec,
+    var own = cfg.role === "owner", sec = {};      // B13: like the database, only the owner gets the ids, the webhook key and the "ends ..." hints
+    ["access_token", "app_secret", "verify_token"].forEach(function (k) { sec[k] = s.secrets[k] ? (own ? { saved: true, ends: "..." + s.secrets[k], saved_at: NOW } : { saved: true }) : { saved: false }; });
+    return { connected: !!s.ids, phone_number_id: own && s.ids ? s.ids.phone_number_id : null, business_account_id: own && s.ids ? s.ids.business_account_id : null, hook_key: own && s.ids ? "0123456789abcdef0123456789abcdef" : null, secrets: sec,
       ready_to_send: !!s.ids && !!s.secrets.access_token, ready_for_replies: !!s.ids && !!s.secrets.app_secret && !!s.secrets.verify_token, last_test_at: s.tests ? NOW : null, last_test_result: s.tests ? "test_sent" : null,
       test_mode: !!cfg.testMode, can_edit: cfg.role === "owner" };
   }
@@ -57,7 +59,7 @@ function override(cfg) {
     if (action === "send") { var n = 0, room = Math.max(2 - s.sentToday, 0); s.q.forEach(function (x) { if (x.status === "queued" && n < room) { x.status = "sent"; n++; } }); s.sends++; save(s); return { ok: true, claimed: n, sent: 0, test: n, retried: 0, failed: 0, invalid: 0, blocked: 0, stopped: null }; }
     if (action === "secret") { s.secrets[body.kind] = String(body.value).slice(-4); save(s); return { ok: true, kind: body.kind, saved: true, ends: "..." + String(body.value).slice(-4) }; }
     if (action === "secret_remove") { delete s.secrets[body.kind]; save(s); return { ok: true, kind: body.kind, saved: false }; }
-    if (action === "templates") { s.tpl.receipt = "approved"; save(s); return { ok: true, statuses: {} }; }
+    if (action === "templates") { if (cfg.testMode) return { ok: true, test_mode: true, statuses: {} }; s.tpl.receipt = "approved"; save(s); return { ok: true, statuses: { receipt: { status: "approved", detail: null } } }; }
     if (action === "test") { s.tests++; save(s); return { ok: true, outcome: "test_sent", words: "Test mode is on, so nothing was really sent." }; }
     return { error: "action" };
   };
@@ -135,6 +137,8 @@ const URL_ = BASE + "centre-money.html?id=c1&tab=whatsapp";
     ok(/1 parent has agreed to WhatsApp; 2 parents haven’t yet/.test(sum) && /1 parent replied STOP this week/.test(sum), tag + "consent counts and the STOP count are shown");
     ok(/Next run: 2 lesson reminders and 1 overdue reminder/.test(sum), tag + "it says what the next run will plan");
     ok(await page.locator("#cw-sum .btn-primary").count() === 1 && /Send now/.test(await text(page, "#cw-sum .btn-primary")), tag + "one primary action: Send now");
+    ok(/queued by Olivia Owner/.test(await text(page, "#cw-queue")) && !/sent by Olivia Owner/.test(await text(page, "#cw-queue")), tag + "(B13) a waiting message says \"queued by\", not \"sent by\"");
+    ok(/test message wamid\.FAKE123/.test(await text(page, "#cw-log")), tag + "(B13) a test send's log row shows the fake message id");
     cfg.apiDown = false;
     // ---- connect
     const conn = await text(page, "#cw-conn");
@@ -169,7 +173,8 @@ const URL_ = BASE + "centre-money.html?id=c1&tab=whatsapp";
     ok(await page.locator("#cw-tpl details").count() === 7, tag + "each template has its wording to copy (7 with the test message)");
     await page.locator("#cw-tpl details summary").nth(1).click();
     ok(/td_invoice_issued/.test(await text(page, "#cw-tpl")) && /Category: Utility/.test(await text(page, "#cw-tpl")) && /Reply STOP to stop these messages/.test(await text(page, "#cw-tpl")) && /\{\{1\}\} = the parent’s name/.test(await text(page, "#cw-tpl")), tag + "the wording shows the exact name, category, body, blanks and examples");
-    await page.click("#cw-check"); await page.waitForFunction(() => /Checked with Meta/.test(document.querySelector("#cm-wa").innerText) || document.querySelectorAll(".cm-chip.ok").length > 3);
+    await page.click("#cw-check"); await page.waitForFunction(() => /Test mode: nothing is checked with Meta/.test(document.body.innerText));
+    ok(true, tag + "(B13) in test mode the button says plainly that nothing is checked with Meta, and does not claim \"Templates checked\"");
     ok(posts.some((p) => p.action === "templates"), tag + "'Check templates with Meta' asks the server");
     // ---- consent
     const cs = await text(page, "#cw-consent");
@@ -204,9 +209,18 @@ const URL_ = BASE + "centre-money.html?id=c1&tab=whatsapp";
     const { ctx, page, errs } = await open(browser, { members: [M(C, "staff", ["issue_invoices"])], role: "staff" }, {});
     await page.goto(URL_); await page.waitForSelector("#cw-queue .cm-row");
     const c = await text(page, "#cw-conn");
-    ok(/Saved, ends \.\.\.9XyZ/.test(c) && (await page.locator("#cw-conn input").count()) === 1 && /readonly/.test(await page.locator("#cw-hook").evaluate((e) => (e.hasAttribute("readonly") ? "readonly" : ""))) && !/Replace|Remove|Send the test message|Save the two ids/.test(c), "[staff] they see what is saved but have no Save / Replace / Remove / test buttons (only the owner connects the account)");
+    ok(/Only the centre owner can see or change the WhatsApp connection/.test(c) && /WhatsApp is connected/.test(c) && !/100000000000001|200000000000002|ends \.\.\.|9XyZ/.test(c) && (await page.locator("#cw-conn input").count()) === 0 && (await page.locator("#cw-hook").count()) === 0 && !/Replace|Remove|Send the test message|Save the two ids|Webhook address/.test(c), "[staff] (B13) they see only that it is connected and \"only the centre owner can see or change the connection\": no ids, no \"ends ...\" hints, no webhook address, no buttons");
     ok(await page.locator("#cw-check").count() === 0, "[staff] nor the Check-with-Meta button");
     await ctx.close();
+  }
+  for (const mode of ["desktop", "phone"]) { // B13: Send now with an empty queue; a real "Checked with Meta" answer
+    const tag = "[" + mode + " live, empty queue] ";
+    const t = await open(browser, Object.assign({ testMode: false, emptyQueue: true }, owner), { phone: mode === "phone" });
+    await t.page.goto(URL_); await t.page.waitForSelector("#cw-sum .cm-sum-s");
+    ok(await t.page.locator("#cw-now").count() === 1 && /Nothing waiting/.test(await text(t.page, "#cw-sum")), tag + "(B13) Send now is offered even when nothing is waiting (it plans the due reminders first)");
+    ok(await noScroll(t.page), tag + "no sideways scroll");
+    await t.page.click("#cw-check"); await t.page.waitForFunction(() => /Checked with Meta: 1 approved/.test(document.body.innerText)); ok(true, tag + "(B13) a real check says what Meta answered: \"Checked with Meta: 1 approved.\"");
+    await t.ctx.close();
   }
   { // off / not connected / missing / denied / the server not configured
     let t = await open(browser, Object.assign({ off: true, noSecrets: true, noIds: true }, owner), {});

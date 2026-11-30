@@ -161,3 +161,18 @@ test("every reason code the database writes has words (no raw codes on the scree
   assert.deepStrictEqual(qs.sort(), Object.keys(W.STATUS_TEXT).sort());
 });
 test("error text for the buttons", () => { for (const c of ["not_configured", "no_connection", "no_token", "bad_number", "not_allowed"]) assert.ok(W.errorText(c).length > 20, c); assert.match(W.errorText("zzz"), /Try again/); });
+
+test("B13: Check templates with Meta says what happened, in plain words", () => {
+  const W = require("../assets/js/whatsapp-core.js");
+  assert.strictEqual(W.templateCheckWords({ ok: true, test_mode: true, statuses: {} }).text, "Test mode: nothing is checked with Meta.");
+  assert.strictEqual(W.templateCheckWords({ ok: true, test_mode: true }).ok, false);
+  assert.match(W.templateCheckWords({ ok: true, statuses: { invoice: { status: "unchecked", detail: "token_invalid" }, test: { status: "unchecked", detail: "token_invalid" } } }).text, /did not accept the access token/);
+  assert.match(W.templateCheckWords({ ok: true, statuses: { invoice: { status: "unchecked", detail: "meta_100" } } }).text, /Meta answered with error 100/);
+  assert.match(W.templateCheckWords({ ok: true, statuses: { invoice: { status: "unchecked", detail: "http_503" } } }).text, /Meta answered 503/);
+  assert.match(W.templateCheckWords({ ok: true, statuses: { invoice: { status: "unchecked", detail: "network" } } }).text, /no answer from Meta/);
+  const good = W.templateCheckWords({ ok: true, statuses: { invoice: { status: "approved" }, test: { status: "approved" } } });
+  assert.strictEqual(good.text, "Checked with Meta: 2 approved."); assert.strictEqual(good.ok, true);
+  const mix = W.templateCheckWords({ ok: true, statuses: { invoice: { status: "approved" }, test: { status: "missing" } } });
+  assert.match(mix.text, /1 approved, 1 need attention/); assert.strictEqual(mix.ok, false);
+  assert.match(W.templateCheckWords({ ok: true, statuses: {} }).text, /Nothing to check yet/);
+});

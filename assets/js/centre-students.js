@@ -328,7 +328,7 @@
     wire(); tabs(); load();
     if (window.CentreFamilies) {                                                                         // family tools: a button with the number of "possibly the same" hints
       CentreFamilies.init(orgId, { onChange: function () { load(); if (cur) showStudent(cur.id); },
-        onHints: function (n) { var b = $("cs-fam-n"); if (b) { b.hidden = !n; b.textContent = n; } } });
+        onHints: function (n) { var b = $("cs-fam-n"); if (b) { b.hidden = !n; b.textContent = window.FamiliesCore ? FamiliesCore.hintBadge(n) : n + (n === 1 ? " possible match" : " possible matches"); } } });
       $("cs-families").addEventListener("click", function (e) { CentreFamilies.open(e.currentTarget); });
     }
   }
