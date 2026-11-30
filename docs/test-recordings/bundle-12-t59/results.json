@@ -1,0 +1,46 @@
+{
+ "S1": {
+  "res": "PASS",
+  "ev": "owner (Demo Fresh Centre) Settings>Tutors and lessons: change 7 / stop 14 / request saved & persisted; stop 3 with change 20 refused: \"Stopping a weekly slot needs at least as many days of notice as changing it.\"; 999 refused: \"Notice for a weekly-slot change or stop must be 0–180 days.\""
+ },
+ "S2": {
+  "res": "PASS",
+  "ev": "fresh.tutor.one Schedule > Marcus Neo slot > Change: sheet has \"Starting from\", day, start/end, reason; text \"Your centre needs 7 days' notice to change a weekly slot, so the earliest day is Mon 7 Dec. A closer day is sent to an admin as a request.\"; no price field"
+ },
+ "S3": {
+  "res": "PASS",
+  "ev": "change from 10 Dec: new slot \"WED 5:00 pm – 6:30 pm · From Thu 10 Dec\", old \"Until Wed 9 Dec\"; toast \"2 coming lessons were moved. 1 lesson stays as it is (marked, paid or already started)\"; Fri 4 Dec lesson untouched. Staff Tutor-changes list not checked for this one (see F-notes)"
+ },
+ "S4": {
+  "res": "PASS",
+  "ev": "Demo Learning Centre: tutor.one change from 3 Dec -> \"Request sent\"; owner Home \"Waiting for you\" > Approve -> \"Approved. The change has been made.\"; tutor sees Tue slot \"Until Wed 2 Dec\" + Thu slot \"From Thu 3 Dec\". inside_notice=refuse: \"…the earliest day is Mon 7 Dec. A closer day can't be chosen here: please ask an admin.\" (setting restored to request)"
+ },
+ "S5": {
+  "res": "PASS",
+  "ev": "stop from 20 Dec: \"20 coming lessons were cancelled, with no charge to the family\"; stop 10 Dec (inside 14-day notice) -> request; owner Decline -> \"Declined. The tutor will see your reason.\" Approve of a stop request not tested"
+ },
+ "S7": {
+  "res": "PASS (collision only)",
+  "ev": "Thu slot moved onto Mon 4 pm where tutor already teaches annie: \"You already teach annie at that time every week. Pick another time.\"; slots list unchanged after reload. Holiday case NOT tested (no holiday configured)"
+ },
+ "S8": {
+  "res": "PASS",
+  "ev": "Demo centre, tutor.one, own lesson Cyrus Ho: off+off no phone link; old switch on: number (tel link) only; tap_to_contact: number + WhatsApp (wa.me) + Call buttons. Colleague/unassigned negative case not testable in UI"
+ },
+ "L1": {
+  "res": "PASS",
+  "ev": "Settings > Tutors and lessons: leave notice 14, pay-unsettled rule block saved and read back (\"block\")"
+ },
+ "W6": {
+  "res": "PARTIAL",
+  "ev": "Queue-all -> 4 invoice messages appeared under Messages as Waiting, then Send log shows \"Test (not really sent)\" with masked +65****102 (Mr Kwek) / ****101. Lesson reminder for Mr Kwek was planned automatically and waits until due (24 h before the lesson). Fake message id is not visible in the UI. Leah Mohan (parent without consent) got none"
+ },
+ "W7": {
+  "res": "BLOCKED (second half)",
+  "ev": "\"Check templates with Meta\" in test mode: toast \"Templates checked\" but every template stays \"Not checked yet\" (fake token -> unchecked). No UI way to mark a template not approved without Meta, so held-because-not-approved not exercised"
+ },
+ "W8": {
+  "res": "PARTIAL",
+  "ev": "Queue all unsent invoices: \"4 messages queued. 19 invoices couldn't be queued (often: the parent hasn't agreed to WhatsApp yet)\" - only consented parents; messages then went out in test mode; Cancel on a queued message: see notes"
+ }
+}
