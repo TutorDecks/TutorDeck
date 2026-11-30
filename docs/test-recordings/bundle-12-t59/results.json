@@ -1,7 +1,7 @@
 {
  "S1": {
   "res": "PASS",
-  "ev": "owner (Demo Fresh Centre) Settings>Tutors and lessons: change 7 / stop 14 / request saved & persisted; stop 3 with change 20 refused: \"Stopping a weekly slot needs at least as many days of notice as changing it.\"; 999 refused: \"Notice for a weekly-slot change or stop must be 0–180 days.\""
+  "ev": "owner (Demo Fresh Centre) Settings>Tutors and lessons: change 7 / stop 14 / request saved & persisted; stop 3 with change 20 refused: \"Stopping a weekly slot needs at least as many days of notice as changing it.\"; 999 refused: \"Notice for a weekly-slot change or stop must be 0\u2013180 days.\""
  },
  "S2": {
   "res": "PASS",
@@ -9,11 +9,11 @@
  },
  "S3": {
   "res": "PASS",
-  "ev": "change from 10 Dec: new slot \"WED 5:00 pm – 6:30 pm · From Thu 10 Dec\", old \"Until Wed 9 Dec\"; toast \"2 coming lessons were moved. 1 lesson stays as it is (marked, paid or already started)\"; Fri 4 Dec lesson untouched. Staff Tutor-changes list not checked for this one (see F-notes)"
+  "ev": "change from 10 Dec: new slot \"WED 5:00 pm \u2013 6:30 pm \u00b7 From Thu 10 Dec\", old \"Until Wed 9 Dec\"; toast \"2 coming lessons were moved. 1 lesson stays as it is (marked, paid or already started)\"; Fri 4 Dec lesson untouched. Staff Tutor-changes list not checked for this one (see F-notes)"
  },
  "S4": {
   "res": "PASS",
-  "ev": "Demo Learning Centre: tutor.one change from 3 Dec -> \"Request sent\"; owner Home \"Waiting for you\" > Approve -> \"Approved. The change has been made.\"; tutor sees Tue slot \"Until Wed 2 Dec\" + Thu slot \"From Thu 3 Dec\". inside_notice=refuse: \"…the earliest day is Mon 7 Dec. A closer day can't be chosen here: please ask an admin.\" (setting restored to request)"
+  "ev": "Demo Learning Centre: tutor.one change from 3 Dec -> \"Request sent\"; owner Home \"Waiting for you\" > Approve -> \"Approved. The change has been made.\"; tutor sees Tue slot \"Until Wed 2 Dec\" + Thu slot \"From Thu 3 Dec\". inside_notice=refuse: \"\u2026the earliest day is Mon 7 Dec. A closer day can't be chosen here: please ask an admin.\" (setting restored to request)"
  },
  "S5": {
   "res": "PASS",
@@ -42,5 +42,81 @@
  "W8": {
   "res": "PARTIAL",
   "ev": "Queue all unsent invoices: \"4 messages queued. 19 invoices couldn't be queued (often: the parent hasn't agreed to WhatsApp yet)\" - only consented parents; messages then went out in test mode; Cancel on a queued message: see notes"
+ },
+ "L2": {
+  "res": "PASS",
+  "ev": "Demo Learning Centre People > Demo Tutor Two > End membership: dialog lists lessons that lose the tutor (22), slot, student links, unmarked past lessons and \"Pay still to settle: 29 lessons with no pay rate\". Last day 5 Dec with notice 14: asks \"The notice is short. Why go ahead?\"; rule block: \"This centre does not allow ending a membership while tutor pay is unsettled\" and End button disabled; rule warn: needs tick \"I know this tutor's pay is not settled\""
+ },
+ "L3": {
+  "res": "PASS",
+  "ev": "last day 20 Dec: toast \"Last day set: 20 Dec \u00b7 19 lessons need a tutor\"; People \"Leaves on 20 Dec\"; Timetable \"Needs a tutor: 19 lessons lost their tutor because someone is leaving\" (each \"was Demo Tutor Two\"); tutor.two still sees and can work lessons; Take back the last day returned lessons (block gone)"
+ },
+ "L4": {
+  "res": "PASS",
+  "ev": "tutor.one /tutor-settings \"Leaving a centre > Ask to leave\" (day + message) -> \"Request sent\"; no End button for the tutor; owner People: \"Asked to leave on 28 Dec\", buttons Choose a last day / Decline; Decline -> \"Request declined\", tutor stays. Confirm-with-a-day not tested"
+ },
+ "L5": {
+  "res": "BLOCKED",
+  "ev": "flip to ended needs the last day to pass (midnight); not run"
+ },
+ "L6": {
+  "res": "BLOCKED",
+  "ev": "needs an ended membership first (L5)"
+ },
+ "L7": {
+  "res": "PARTIAL",
+  "ev": "both.tutor given last day 25 Dec (dialog: 80 lessons, 4 slots, 3 student links): solo Home (money $200 owed) and Students (2 active) identical before/after. Switcher drop-out after the last day not testable today. Last day taken back afterwards"
+ },
+ "W2b": {
+  "res": "PARTIAL",
+  "ev": "staff (fresh.billing, fresh.cashier): no input or Save/Replace/Remove buttons for the secrets, no \"Save the two ids\" - cannot change them. But they can READ the two ids in clear and \"Saved, ends ...1234 / ...5678\" for each secret (expected per list: cannot see)"
+ },
+ "W8b": {
+  "res": "PASS",
+  "ev": "Receipt switched on: payment on FRS-15 (Mr Kwek, consent) -> Receipt row Sent (test) ; payment on FRS-21 (Mr Mohan, no consent) -> row \"Not sent: No WhatsApp consent recorded for this parent\". Staff alerts (moved) queued twice at 14:19 and sent in test mode. Queued lesson reminder offers \"Cancel\" (Cancel not pressed). Cancellation message not exercised"
+ },
+ "W9": {
+  "res": "PARTIAL",
+  "ev": "quiet hours 13:00-23:00 on: payment -> Receipt queued, page says \"It is quiet hours now: messages to families wait until they end\", Send now leaves it Waiting; quiet off -> Send now sent it. Daily/hourly caps and retries NOT exercised: in test mode \"0 sent today\" stays 0 so caps never bite (cap 1/h did not hold a second message)"
+ },
+ "W11": {
+  "res": "PASS (alerts queued, content unverified)",
+  "ev": "two \"Staff alert (moved)\" rows to +65****999 (invented number) when tutor.one moved the slot (S3); sent as test. Message text is not shown in the UI so \"never contains money\" not verifiable here"
+ },
+ "W10": {
+  "res": "BLOCKED",
+  "ev": "needs a Meta-signed POST; covered by tests/whatsapp-api.test.js per list"
+ },
+ "F1": {
+  "res": "PASS",
+  "ev": "Students > Families: 7 families; family card shows students, guardians, Family credit, Deposits held, Unpaid invoices, Draft invoices, History"
+ },
+ "F2": {
+  "res": "FAIL (partial)",
+  "ev": "Moved Tessa Fiftyseven (drafts: S$50 lessons + S$60 deposit) to Mr Kwek: confirm text \"Nothing already issued changes; 1 draft invoice of the families involved will be cancelled\"; lesson draft became \"Discarded draft\", Run now offers \"1 invoice ready S$50 Mr Kwek\" and issued invoices identical. BUT the S$60 refundable-deposit draft stays \"Draft\" on the old (now empty) Fiftyseven family and Deposits still says \"The Fiftyseven family \u00b7 Invoice not issued yet\"; see finding"
+ },
+ "F3": {
+  "res": "PASS",
+  "ev": "after giving Mr Ong the same made-up phone as Mr Mohan: Families button badge 1, \"Possibly the same family: Mr Mohan and Mr Ong share a phone number ending \u2026104\" with Review and merge / Not the same, rows tagged \"Possibly the same\"; nothing merged. Not the same hides it and it stays hidden after reload (badge 0). Family rows list the full phone number to staff (hint text only the last 3)"
+ },
+ "F4": {
+  "res": "PASS (with note)",
+  "ev": "merge Mr Ong into Mr Mohan: reason required (\"Say why (a few words are enough).\"); confirm lists \"1 student moves\", \"1 parent or guardian moves too\", credit sum, \"Deposits held S$60.00 count under the merged family (total S$120.00)\", \"1 unpaid invoice of Mr Ong keeps its number and its original family\". Result: Mohan card Deposits S$120, \"Includes Mr Ong (merged in)\", History entry with reason; Invoices & payments list identical before/after. Note: billing-contact flags are not shown in the confirm (only counts); merged card Unpaid invoices says 1 (Ong's invoice not counted); absorbed-family marker not checked (see findings)"
+ },
+ "F5": {
+  "res": "PASS",
+  "ev": "split back (nothing since): \"Merge split back\", deposit S$60 returned; after a payment recorded on FRS-21: refused \"These families can't be split back any more: the merged family was invoiced, paid or changed after the merge. Use Split to separate students instead.\"; Split students: Mrs Ito -> Kenji Ito new family \"New family created\", \"3 issued invoices stay with the old family, unchanged\""
+ },
+ "F6": {
+  "res": "PASS",
+  "ev": "front desk (manage students, no Record payments): \"Moving credit between families needs the owner or staff who record payments.\"; owner: S$50 refused (\"doesn't have that much credit free to move\"), S$20 moved Kwek->Foo (S$20 from an overpayment on FRS-15): both cards show it in History, Kwek credit S$0.00 / Foo S$20.00. Ledger rows themselves not visible in UI. Note Mrs Neo S$40 credit is reserved by an approved refund so it cannot be moved; the card still shows S$40 as plain Family credit"
+ },
+ "F7": {
+  "res": "PASS",
+  "ev": "fresh.frontdesk sees Families (and Move credit button); fresh.tutor.one lands on /tutor, no Families; solo.tutor and both.tutor /students no Families; fresh.cashier (no manage students): \"Not available to you\". Parents have no logins in DEV: not tested"
+ },
+ "F8": {
+  "res": "PARTIAL",
+  "ev": "each family History lists the action with date, counts and the typed reason; the audit row content (ids and counts only) not checked: the fresh centre is still in setup so the Audit log screen is not available"
  }
 }

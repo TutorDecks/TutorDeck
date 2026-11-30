@@ -1,0 +1,50 @@
+money-whatsapp 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-invoices 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-run 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-deposits 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+students 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-schedule 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-settings 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+people 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+home 390px light: overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-whatsapp 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-invoices 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-run 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-deposits 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+students 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-schedule 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-settings 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+people 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+home 390px light (the app ignored the OS dark setting): overflowX=false (390/390) bg=rgb(250, 249, 246) hiddenBtns=0
+money-whatsapp 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-invoices 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-run 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-deposits 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+students 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-schedule 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-settings 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+people 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+home 1280px light: overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-whatsapp 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-invoices 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-run 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+money-deposits 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+students 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-schedule 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+tutor-settings 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+people 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+home 1280px light (the app ignored the OS dark setting): overflowX=false (1280/1280) bg=rgb(250, 249, 246) hiddenBtns=0
+
+--- dark (app toggle) ---
+money-whatsapp 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+students 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+family-card 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+merge-picker 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=1
+slot-change-sheet 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+end-membership-dialog 390px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+money-whatsapp 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+students 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+family-card 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+merge-picker 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=1
+slot-change-sheet 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
+end-membership-dialog 1280px dark: overflowX=false bg=rgb(15, 23, 38) hiddenBtns=0
