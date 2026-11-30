@@ -10,8 +10,9 @@
   var TITLES = { owner: "Owner", staff: "Staff", tutor: "Tutors" };
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function roleLabel(role) { return ROLES[role] || "Member"; }
-  // active | invited (asked, not signed in yet) | off (access switched off)
+  // active | invited (asked, not signed in yet) | off (access switched off) | left (T24c.5: the tutor's membership has ended)
   function statusOf(row) {
+    if (row && row.status === "ended") return { key: "left", label: "Left" };
     if (row && row.status === "disabled") return { key: "off", label: "Off" };
     if (row && (row.invited || row.status === "invited")) return { key: "invited", label: "Invited" };
     return { key: "active", label: "Active" };
@@ -30,11 +31,12 @@
   }
   function summary(rows) {
     rows = rows || [];
-    var by = { active: 0, invited: 0, off: 0 };
+    var by = { active: 0, invited: 0, off: 0, left: 0 };
     rows.forEach(function (r) { by[statusOf(r).key]++; });
     var parts = [plural(rows.length, "person", "people")];
     if (by.invited) parts.push(by.invited + " invited");
     if (by.off) parts.push(by.off + " off");
+    if (by.left) parts.push(by.left + " left");
     return parts.join(" · ");
   }
   function isMissing(err) { return !!err && (err.code === "42883" || err.code === "PGRST202" || /does not exist|Could not find/i.test(err.message || "")); }

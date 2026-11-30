@@ -9,7 +9,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
-  var TC = window.TutorCore, TCAL = window.TutorCalendar, RC = window.TutorRequestsCore, reqs = [], reqById = {}, today = "", start = "", data = null, byId = {}, manyOrgs = false, editing = "admin_only", opener = null, seq = 0, cur = null, busy = false,
+  var TC = window.TutorCore, TEC = window.TutorEditCore, TCAL = window.TutorCalendar, RC = window.TutorRequestsCore, reqs = [], reqById = {}, today = "", start = "", data = null, byId = {}, manyOrgs = false, editing = "admin_only", opener = null, seq = 0, cur = null, busy = false,
       slotRows = [], slotById = {}, students = null;
   var view = "list", sel = "", HP = 58;     // UX1/UX2: "list" | "cal" (the week) | "month" (remembered per user), the day shown on a phone's calendar, pixels per hour
   var mdata = null, mstart = "", mseq = 0, persW = [], persM = [];   // UX2: the month's lessons, the month shown (its 1st), and the times of the person's OWN solo lessons (week / month) for clash warnings
@@ -184,7 +184,7 @@
       var t = TC.timeLabel(s.start_time).split(" ");
       var inner = '<span class="sc-wd">' + esc(TC.weekdayName(s.weekday).slice(0, 3)) + '</span>' +
         '<span class="tt-time"><b>' + esc(t[0] || "") + '</b><small>' + esc(t[1] || "") + '</small></span>' +
-        '<span class="tt-main"><span class="tt-name">' + esc(names) + '</span><span class="tt-sub">' + esc([TC.timeRange(s), s.subject, s.is_group ? "Group class" : null, manyOrgs ? s.org_name : null].filter(Boolean).join(" · ")) + '</span></span>' +
+        '<span class="tt-main"><span class="tt-name">' + esc(names) + '</span><span class="tt-sub">' + esc([TC.timeRange(s), s.subject, s.is_group ? "Group class" : null, manyOrgs ? s.org_name : null, TEC.slotRange(s, today)].filter(Boolean).join(" · ")) + '</span></span>' +
         (s.pending_request ? '<span class="tt-chip warn">Waiting for approval</span>' : s.awaiting_centre ? '<span class="tt-chip muted">To confirm</span>' : '');
       return s.can_change ? '<button type="button" class="sc-tap" data-slot="' + esc(s.slot_id) + '">' + inner + chev() + '</button>' : '<div class="sc-row">' + inner + '</div>';
     }).join("") + '</div>';
@@ -215,7 +215,7 @@
       (l.student_level || l.subject ? '<div><span>Class</span><span>' + esc([l.student_level, l.subject].filter(Boolean).join(" · ")) + '</span></div>' : '') +
       '<div><span>Length</span><span>' + esc(l.minutes) + ' minutes</span></div>' +
       (manyOrgs ? '<div><span>Centre</span><span>' + esc(l.org_name) + '</span></div>' : '') +
-      (l.parent_contact ? '<div><span>Parent</span><span><a href="tel:' + esc(String(l.parent_contact).replace(/[^\d+]/g, "")) + '">' + esc(l.parent_contact) + '</a></span></div>' : '') +
+      TEC.contactRow(l, esc) +
       (url ? '<div><span>Online link</span><span><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Join the lesson</a></span></div>' : '') +
       (wait ? '<div><span>Your request</span><span>' + esc(wr ? RC.ask(wr) : "Waiting for an admin") + '</span></div>' : '') +
       (c ? '<div><span>Status</span><span>' + esc(c.text) + '</span></div>' : '') +
@@ -417,46 +417,70 @@
       who = '<label class="tt-lbl" for="sl-stu">Student</label>' + sel;
     }
     var wd = TC.weekdayOptions().map(function (o) { return '<option value="' + o.value + '"' + (slot && slot.weekday === o.value ? " selected" : "") + '>' + esc(o.label) + '</option>'; }).join("");
-    $("ts-body").innerHTML = who + '<div class="tt-gap"><label class="tt-lbl" for="sl-wd">Day of the week</label><select class="tt-in" id="sl-wd">' + (slot ? "" : '<option value="">Choose a day…</option>') + wd + '</select></div>' +
+    var rl = slot ? TEC.rules(slot) : null, P = proposesFor(firstOrg());
+    var from = slot ? '<div class="tt-gap"><label class="tt-lbl" for="sl-from">Starting from</label><input class="tt-in" type="date" id="sl-from" min="' + esc(today) + '" max="' + esc(TEC.addDays(today, 365)) + '" value="' + esc(TEC.earliest("change", today, rl)) + '"></div>' : "";
+    $("ts-body").innerHTML = who + from + '<div class="tt-gap"><label class="tt-lbl" for="sl-wd">Day of the week</label><select class="tt-in" id="sl-wd">' + (slot ? "" : '<option value="">Choose a day…</option>') + wd + '</select></div>' +
       timeFields("sl-start", "sl-end", slot ? slot.start_time : "", slot ? slot.end_time : "") +
-      '<div class="tt-gap"><label class="tt-lbl" for="sl-subj">Subject (optional)</label><input class="tt-in" type="text" id="sl-subj" maxlength="60" value="' + esc(slot ? slot.subject || "" : "") + '"></div>' +
-      '<p class="tt-hint">' + (slot ? "Lessons already made from this slot don't change. Use Create lessons to make the next ones." : "Press Create lessons afterwards to make the lessons for the coming weeks.") + '</p>' +
-      (proposesFor(firstOrg()) ? ASK_HINT : '') + formButtons("slot-go", sendLabel(slot ? "Save changes" : "Add weekly slot"), slot ? '<button class="btn tt-stop" type="button" data-do="slot-stop" style="width:100%;min-height:46px;margin-bottom:8px">Stop this weekly slot</button>' : "");
+      (slot ? '<div class="tt-gap"><label class="tt-lbl" for="sl-why">Reason (optional)</label><input class="tt-in" type="text" id="sl-why" maxlength="300" placeholder="For example: exam week"></div>' :
+              '<div class="tt-gap"><label class="tt-lbl" for="sl-subj">Subject (optional)</label><input class="tt-in" type="text" id="sl-subj" maxlength="60" value=""></div>') +
+      '<p class="tt-hint" id="sl-note">' + (slot ? esc(TEC.noticeNote("change", today, rl, P)) : "Press Create lessons afterwards to make the lessons for the coming weeks.") + '</p>' +
+      (slot ? '<p class="tt-hint">The change starts on that day. Lessons before it, and any lesson already marked, paid or invoiced, stay as they are; the later ones move to the new day and time.</p>' : '') +
+      '<div class="msg err" id="ts-msg" role="alert" aria-live="assertive"></div>' +
+      (P ? ASK_HINT : '') + '<button class="btn btn-primary" id="ts-do" type="button" data-do="slot-go" style="width:100%;min-height:46px;margin-bottom:8px">' + (slot ? esc(slotGoLabel(slot, TEC.earliest("change", today, rl))) : sendLabel("Add weekly slot")) + '</button>' +
+      '<button class="btn" type="button" data-do="close" style="width:100%;min-height:46px;margin-bottom:8px">Cancel</button>' +
+      (slot ? '<button class="btn tt-stop" type="button" data-do="slot-stop" style="width:100%;min-height:46px;margin-bottom:8px">Stop this weekly slot</button>' : "");
+    if (slot) { var fe = $("sl-from"); fe.addEventListener("input", function () { var b = $("ts-do"); if (b) b.textContent = slotGoLabel(slotCur, fe.value); }); }
     autoEnd("sl-start", "sl-end");
     setTimeout(function () { try { (slot ? $("sl-wd") : $("sl-stu")).focus({ preventScroll: true }); } catch (e) {} }, 30);
   }
+  // the button says what will happen: change now, send a request (the centre always asks, or the day is inside the notice)
+  function slotGoLabel(slot, from) {
+    var rl = TEC.rules(slot), oc = /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? TEC.outcome("change", from, today, rl, proposesFor(firstOrg())) : "now";
+    return oc === "request" ? "Send request" : "Save change";
+  }
   async function doSlot() {
     if (busy) return;
-    var msg = $("ts-msg"), c = TC.slotCheck({ slot: slotCur && slotCur.slot_id, student: $("sl-stu") && $("sl-stu").value, weekday: $("sl-wd").value, start: $("sl-start").value, end: $("sl-end").value, subject: $("sl-subj").value });
+    var msg = $("ts-msg"), c, fn = "tutor_save_slot";
+    if (slotCur) {
+      c = TEC.changeCheck({ slot: slotCur.slot_id, cur: { weekday: slotCur.weekday, start: slotCur.start_time, end: slotCur.end_time }, from: $("sl-from").value, weekday: $("sl-wd").value, start: $("sl-start").value, end: $("sl-end").value, reason: $("sl-why").value },
+                          today, TEC.rules(slotCur), proposesFor(firstOrg()));
+      fn = "tutor_slot_change";
+    } else c = TC.slotCheck({ slot: null, student: $("sl-stu") && $("sl-stu").value, weekday: $("sl-wd").value, start: $("sl-start").value, end: $("sl-end").value, subject: $("sl-subj").value });
     msg.textContent = "";
     if (c.error) { msg.textContent = c.error; return; }
     busy = true; $("ts-do").disabled = true;
-    var r; try { r = await window.sb.rpc("tutor_save_slot", c.args); } catch (e) { r = { error: e }; }
+    var r; try { r = await window.sb.rpc(fn, c.args); } catch (e) { r = { error: e }; }
     busy = false;
     if (r.error) { msg.textContent = TC.ownErrorText(r.error); var g = $("ts-do"); if (g) g.disabled = false; return; }
     if (wasRequested(r)) { closeSheet(); students = null; TL.toast(RC.sentText(r.data)); loadSlots(); loadReqs(); return; }
     var d = r.data || {}; closeSheet(); students = null;
-    TL.toast(d.added ? "Weekly slot added." + (d.awaiting_centre ? " " + TC.AWAITING_NOTE : "") : "Weekly slot changed." + (d.lessons_left ? " Its " + d.lessons_left + " coming lesson" + (d.lessons_left === 1 ? "" : "s") + " stay as they are." : ""));
+    TL.toast(d.added ? "Weekly slot added." + (d.awaiting_centre ? " " + TC.AWAITING_NOTE : "") : TEC.changeResult(d));
     loadSlots(); loadWeek();
   }
   function showSlotStop() {
-    var sl = slotCur;
+    var sl = slotCur, rl = TEC.rules(sl), P = proposesFor(firstOrg());
     $("ts-title").textContent = "Stop this weekly slot?";
     $("ts-body").innerHTML = '<p class="tt-ro"><small>Weekly slot</small>' + esc(sl.students.map(function (x) { return x.name; }).join(", ") + " · " + TC.weekdayName(sl.weekday) + " " + TC.timeRange(sl)) + '</p>' +
-      '<p class="tt-hint">No new lessons will be made from it. Lessons already made stay. You can add the slot again later.</p>' +
+      '<div class="tt-gap"><label class="tt-lbl" for="st-from">Stops from</label><input class="tt-in" type="date" id="st-from" min="' + esc(today) + '" max="' + esc(TEC.addDays(today, 365)) + '" value="' + esc(TEC.earliest("stop", today, rl)) + '"></div>' +
+      '<div class="tt-gap"><label class="tt-lbl" for="st-why">Reason (optional)</label><input class="tt-in" type="text" id="st-why" maxlength="300"></div>' +
+      '<p class="tt-hint">' + esc(TEC.noticeNote("stop", today, rl, P)) + '</p>' +
+      '<p class="tt-hint">From that day no lessons are made. Its coming lessons that nobody has marked, paid or invoiced are cancelled, with no charge to the family. Lessons before that day stay. You can add the slot again later.</p>' +
       '<div class="msg err" id="ts-msg" role="alert" aria-live="assertive"></div>' +
-      (proposesFor(firstOrg()) ? ASK_HINT : '') +
-      '<button class="btn btn-danger" id="ts-do" type="button" data-do="slot-stop-go" style="width:100%;min-height:46px;margin-bottom:8px">' + (proposesFor(firstOrg()) ? "Send request to stop it" : "Stop weekly slot") + '</button>' +
+      (P ? ASK_HINT : '') +
+      '<button class="btn btn-danger" id="ts-do" type="button" data-do="slot-stop-go" style="width:100%;min-height:46px;margin-bottom:8px">' + (P || TEC.isInside("stop", TEC.earliest("stop", today, rl), today, rl) ? "Send request to stop it" : "Stop weekly slot") + '</button>' +
       '<button class="btn" type="button" data-do="slot-back" style="width:100%;min-height:46px">Back</button>';
+    var fe = $("st-from"); fe.addEventListener("input", function () { var b = $("ts-do"); if (b && /^\d{4}-\d{2}-\d{2}$/.test(fe.value)) b.textContent = TEC.outcome("stop", fe.value, today, rl, P) === "request" ? "Send request to stop it" : "Stop weekly slot"; });
   }
   async function doSlotStop() {
     if (busy) return;
+    var c = TEC.stopCheck({ slot: slotCur.slot_id, from: $("st-from").value, reason: $("st-why").value }, today, TEC.rules(slotCur), proposesFor(firstOrg()));
+    if (c.error) { $("ts-msg").textContent = c.error; return; }
     busy = true; $("ts-do").disabled = true;
-    var r; try { r = await window.sb.rpc("tutor_stop_slot", { p_slot: slotCur.slot_id }); } catch (e) { r = { error: e }; }
+    var r; try { r = await window.sb.rpc("tutor_slot_stop", c.args); } catch (e) { r = { error: e }; }
     busy = false;
     if (r.error) { $("ts-msg").textContent = TC.ownErrorText(r.error); var g = $("ts-do"); if (g) g.disabled = false; return; }
     if (wasRequested(r)) { closeSheet(); TL.toast(RC.sentText(r.data)); loadSlots(); loadReqs(); return; }
-    closeSheet(); TL.toast("Weekly slot stopped."); loadSlots();
+    closeSheet(); TL.toast(TEC.stopResult(r.data)); loadSlots(); loadWeek();
   }
 
   // Create lessons: today to the chosen last day, for my own slots
@@ -488,10 +512,13 @@
     sheetOpen(slot.students.map(function (x) { return x.name; }).join(", "), TC.weekdayName(slot.weekday) + " · " + t,
       '<div class="tt-facts"><div><span>Every</span><span>' + esc(TC.weekdayName(slot.weekday)) + '</span></div><div><span>Time</span><span>' + esc(t) + '</span></div>' +
       (slot.subject ? '<div><span>Subject</span><span>' + esc(slot.subject) + '</span></div>' : '') +
+      (TEC.slotRange(slot, today) ? '<div><span>Dates</span><span>' + esc(TEC.slotRange(slot, today)) + '</span></div>' : '') +
       (slot.awaiting_centre ? '<div><span>To confirm</span><span>' + esc(TC.AWAITING_NOTE) + '</span></div>' : '') +
       (slot.pending_request ? '<div><span>Your request</span><span>' + esc(reqById[slot.pending_request] ? RC.ask(reqById[slot.pending_request]) : "Waiting for an admin") + '</span></div>' : '') + '</div>' +
+      (!slot.pending_request && slot.stopped_from && slot.stopped_from > today ? '<p class="tt-hint">' + esc(TEC.slotNote(slot, today)) + ' To change it again, open the new time.</p>' : '') +
       (slot.pending_request ? '<p class="tt-hint">Your request is waiting for an admin. You can change this slot again once they have answered, or take your request back.</p>' +
           '<div class="msg err" id="ts-msg" role="alert" aria-live="assertive"></div><button type="button" class="btn" id="ts-do" data-do="req-cancel" data-req="' + esc(slot.pending_request) + '" style="width:100%;min-height:46px">Take my request back</button>' :
+        slot.stopped_from && slot.stopped_from > today ? '' :
         '<div class="tt-opts"><button type="button" class="tt-opt" data-do="slot-edit">' + (proposesFor(firstOrg()) ? "Ask to change" : "Change") + '</button><button type="button" class="tt-opt danger" data-do="slot-stop">' + (proposesFor(firstOrg()) ? "Ask to stop" : "Stop") + '</button></div>'));
     slotCur = slot;
   }

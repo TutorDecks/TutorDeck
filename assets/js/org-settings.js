@@ -7,6 +7,7 @@
   else root.OrgSettings = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
+  var WA = typeof module === "object" && module.exports ? require("./whatsapp-core.js") : (typeof self !== "undefined" ? self.WhatsAppCore : null);   // the WhatsApp wording rules (null on a page that did not load it: the database checks them anyway)
   var SCHEMA_VERSION = 1;
 
   // keep in sync with org_invite() and org_update_member() in db/migration_payout_permission.sql (a test checks this)
@@ -31,10 +32,16 @@
   var PAY_SOON = "Showing tutors their own pay comes in a later update.";
   function emailOn(s) { return !!s.email && s.email.mode !== "off"; }                                              // the email options matter only when email is on
   function remindersOn(s) { return emailOn(s) && !!s.email.reminders && s.email.reminders.enabled; }
+  function waOn(s) { return !!s.whatsapp && !!s.whatsapp.enabled; }                                                // the WhatsApp options matter only when WhatsApp is on
+  function waLessonOn(s) { return waOn(s) && !!s.whatsapp.lesson_reminder && s.whatsapp.lesson_reminder.enabled; }
+  function waOverdueOn(s) { return waOn(s) && !!s.whatsapp.overdue && s.whatsapp.overdue.enabled; }
+  function waAlertOn(s) { return waOn(s) && !!s.whatsapp.staff_alert && s.whatsapp.staff_alert.enabled; }
+  function waQuietOn(s) { return waOn(s) && !!s.whatsapp.quiet_hours && s.whatsapp.quiet_hours.enabled; }
   function depOn(s) { return s.billing.deposit.mode !== "none"; }                                // deposit details matter only when there is a deposit
   function lfOn(s) { return !!s.billing.late_fee.enabled; }                                        // late-fee details matter only when late fees are on
   function tutorsAsk(s) { return s.lessons.timetable_editing === "tutors_propose"; }              // only the “Tutors ask” centres have requests
   function tutorsChange(s) { return s.lessons.timetable_editing !== "admin_only"; }          // the switches and limits matter only when tutors may change lessons
+  function slotsOn(s) { return tutorsChange(s) && !!s.lessons.tutors_edit.weekly_slots; }    // T6.5: the notice rules matter only when tutors may change their weekly slots
   var HOLIDAYS_SOON = "Skipping holidays comes in a later update; for now cancel or delete a holiday lesson by hand.";
   // Field: { path, label, type, options?, help?, soon?, show?(s) }
   // types: text, email, color, date (YYYY-MM-DD or empty), toggle, select, number, money (cents), percent (bp), days, list (number list),
@@ -212,7 +219,59 @@
       { path: "email.templates.reminder.subject", parent: ["email.mode"], label: "Reminder email: subject", type: "text", show: emailOn },
       { path: "email.templates.reminder.body", parent: ["email.mode"], label: "Reminder email: message", type: "textarea", show: emailOn },
       { path: "email.templates.late_fee.subject", parent: ["email.mode"], label: "Late-fee email: subject", type: "text", show: emailOn },
-      { path: "email.templates.late_fee.body", parent: ["email.mode"], label: "Late-fee email: message", type: "textarea", show: emailOn }
+      { path: "email.templates.late_fee.body", parent: ["email.mode"], label: "Late-fee email: message", type: "textarea", show: emailOn },
+      { type: "group", label: "WhatsApp messages", keywords: ["whatsapp", "message", "meta", "reminder", "text"],
+        help: "Messages go from YOUR centre’s own WhatsApp Business account and number (you pay Meta directly; TutorDeck never holds your account or its money). Connect it on Money > WhatsApp, where there is also a step-by-step guide. Everything below is off until you switch it on, and a parent only gets a message after you record their consent." },
+      { path: "whatsapp.enabled", keywords: ["whatsapp", "send messages", "meta", "master switch"], label: "Send WhatsApp messages", type: "toggle",
+        help: "The master switch. Each message below also has its own switch." },
+      { path: "whatsapp.test_mode", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "test", "dummy", "fake"], label: "Test mode: nothing is really sent", type: "toggle", show: waOn,
+        help: "Messages go through a built-in pretend sender and appear in the log as “test”. Use it to see how it works before connecting your account." },
+      { path: "whatsapp.lesson_reminder.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "lesson reminder", "remind parents"], label: "Remind parents before each lesson", type: "toggle", show: waOn },
+      { path: "whatsapp.lesson_reminder.hours_before", parent: ["whatsapp.lesson_reminder.enabled", "whatsapp.enabled"], label: "Send it this many hours before the lesson", type: "number", show: waLessonOn,
+        help: "1 to 72. Only lessons that exist on the timetable get a reminder, so generate the weeks you want reminded about." },
+      { path: "whatsapp.invoice.mode", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "invoice"], label: "WhatsApp invoices to parents", type: "select", show: waOn, options: [
+        o("off", "Off: I share invoices myself (copy the link)"), o("staff_send", "A person sends them (staff who issue invoices press Send)"), o("auto_on_issue", "Automatically, when an invoice is issued")],
+        help: "Each message carries the secure invoice link. Needs the shareable link switched on." },
+      { path: "whatsapp.overdue.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "overdue", "late", "payment reminder"], label: "WhatsApp payment reminders for overdue invoices", type: "toggle", show: waOn,
+        help: "Only invoices issued in the last 120 days. An invoice that is paid before its reminder goes is never reminded." },
+      { path: "whatsapp.overdue.first_after_days", parent: ["whatsapp.overdue.enabled", "whatsapp.enabled"], label: "First reminder (days after the due date)", type: "days", show: waOverdueOn },
+      { path: "whatsapp.overdue.repeat_days", parent: ["whatsapp.overdue.enabled", "whatsapp.enabled"], label: "Repeat every (days; 0 = one reminder only)", type: "days", show: waOverdueOn },
+      { path: "whatsapp.overdue.max_count", parent: ["whatsapp.overdue.enabled", "whatsapp.enabled"], label: "Most reminders for one invoice", type: "number", show: waOverdueOn },
+      { path: "whatsapp.receipt.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "receipt", "payment received"], label: "WhatsApp a receipt when a payment is recorded", type: "toggle", show: waOn },
+      { path: "whatsapp.absence.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "cancelled", "absence", "tell parents"], label: "Tell the family when a lesson is cancelled", type: "toggle", show: waOn,
+        help: "Sent when a lesson becomes cancelled, whoever cancelled it (a tutor, staff or an absence mark)." },
+      { path: "whatsapp.staff_alert.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "staff alert", "tutor changes", "notify admin"], label: "Alert a staff number when a tutor changes a lesson", type: "toggle", show: waOn,
+        help: "A short message to ONE number you choose (the front desk phone, say) when a tutor moves, cancels or adds a lesson. It names the tutor, the student and the time, never any money. It does not need a parent’s consent because it is not sent to a family." },
+      { path: "whatsapp.staff_alert.number", parent: ["whatsapp.staff_alert.enabled", "whatsapp.enabled"], label: "Staff WhatsApp number (with +country code)", type: "text", show: waAlertOn, help: "Like +65 9123 4567, written without spaces: +6591234567." },
+      { path: "whatsapp.staff_alert.on_move", parent: ["whatsapp.staff_alert.enabled", "whatsapp.enabled"], label: "…when a tutor moves a lesson", type: "toggle", show: waAlertOn },
+      { path: "whatsapp.staff_alert.on_cancel", parent: ["whatsapp.staff_alert.enabled", "whatsapp.enabled"], label: "…when a tutor cancels a lesson", type: "toggle", show: waAlertOn },
+      { path: "whatsapp.staff_alert.on_add", parent: ["whatsapp.staff_alert.enabled", "whatsapp.enabled"], label: "…when a tutor adds a lesson", type: "toggle", show: waAlertOn },
+      { path: "whatsapp.quiet_hours.enabled", parent: ["whatsapp.enabled"], keywords: ["whatsapp", "night", "quiet"], label: "Quiet hours: no WhatsApp messages to families at night", type: "toggle", show: waOn,
+        help: "A message that is due in quiet hours waits and goes when they end. Staff alerts are not held." },
+      { path: "whatsapp.quiet_hours.from", parent: ["whatsapp.quiet_hours.enabled", "whatsapp.enabled"], label: "Quiet from (24-hour time, like 21:00)", type: "text", show: waQuietOn },
+      { path: "whatsapp.quiet_hours.to", parent: ["whatsapp.quiet_hours.enabled", "whatsapp.enabled"], label: "Quiet until (like 08:00)", type: "text", show: waQuietOn },
+      { path: "whatsapp.daily_cap", parent: ["whatsapp.enabled"], label: "Most WhatsApp messages sent per day", type: "number", show: waOn,
+        help: "1 to 1000. A long queue is sent over several days. Meta also has its own daily limit for a new number." },
+      { path: "whatsapp.per_hour", parent: ["whatsapp.enabled"], label: "Most WhatsApp messages sent per hour", type: "number", show: waOn },
+      { type: "note", label: "Wording", show: waOn, help: "WhatsApp only lets a business message families with a TEMPLATE that Meta has approved: a fixed text with numbered blanks. You create the templates in your own Meta account (Money > WhatsApp lists the exact names and wording to copy). Below, choose which {fields} fill the blanks, in order. Leave a box empty to use our standard names and fields. Fields you can use: name, student, date, time, subject, centre, contact, number, amount, due_date, link, paid_on, days_overdue (staff alerts: tutor, what, student, date, time, centre)." },
+      { path: "whatsapp.templates.lesson_reminder.name", parent: ["whatsapp.enabled"], label: "Lesson reminder: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.lesson_reminder.language", parent: ["whatsapp.enabled"], label: "Lesson reminder: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.lesson_reminder.vars", parent: ["whatsapp.enabled"], label: "Lesson reminder: fields in order (comma separated)", type: "words", show: waOn },
+      { path: "whatsapp.templates.invoice.name", parent: ["whatsapp.enabled"], label: "Invoice: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.invoice.language", parent: ["whatsapp.enabled"], label: "Invoice: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.invoice.vars", parent: ["whatsapp.enabled"], label: "Invoice: fields in order (comma separated)", type: "words", show: waOn },
+      { path: "whatsapp.templates.overdue.name", parent: ["whatsapp.enabled"], label: "Overdue reminder: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.overdue.language", parent: ["whatsapp.enabled"], label: "Overdue reminder: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.overdue.vars", parent: ["whatsapp.enabled"], label: "Overdue reminder: fields in order (comma separated)", type: "words", show: waOn },
+      { path: "whatsapp.templates.receipt.name", parent: ["whatsapp.enabled"], label: "Receipt: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.receipt.language", parent: ["whatsapp.enabled"], label: "Receipt: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.receipt.vars", parent: ["whatsapp.enabled"], label: "Receipt: fields in order (comma separated)", type: "words", show: waOn },
+      { path: "whatsapp.templates.absence.name", parent: ["whatsapp.enabled"], label: "Lesson cancelled: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.absence.language", parent: ["whatsapp.enabled"], label: "Lesson cancelled: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.absence.vars", parent: ["whatsapp.enabled"], label: "Lesson cancelled: fields in order (comma separated)", type: "words", show: waOn },
+      { path: "whatsapp.templates.staff_alert.name", parent: ["whatsapp.enabled"], label: "Staff alert: template name in Meta", type: "text", show: waOn },
+      { path: "whatsapp.templates.staff_alert.language", parent: ["whatsapp.enabled"], label: "Staff alert: template language (like en or en_GB)", type: "text", show: waOn },
+      { path: "whatsapp.templates.staff_alert.vars", parent: ["whatsapp.enabled"], label: "Staff alert: fields in order (comma separated)", type: "words", show: waOn }
     ]},
     { id: "payments", n: 6, title: "How parents pay", fields: [
       { path: "payments.modes", keywords: ["paynow", "hitpay", "stripe", "bank transfer", "card", "cash", "cheque", "statement"], keywords: ["paynow", "hitpay", "stripe", "bank transfer", "card", "cash", "cheque", "statement"], label: "Ways to pay", type: "multi", options: [
@@ -256,6 +315,13 @@
         help: "No make-up credit is created by the tutor's cancel; staff decide that." },
       { path: "lessons.tutors_edit.weekly_slots", keywords: ["timetable", "recurring", "weekly slot"], parent: ["lessons.timetable_editing"], label: "A tutor may add, change or stop their own weekly slots", type: "toggle", show: tutorsChange,
         help: "Only for students assigned to them, and never a group class. A new slot copies the student's latest rate; with none, you confirm the price before it can be invoiced." },
+      { path: "tutor_edit.change_notice_days", keywords: ["notice", "weekly slot", "change day", "change time", "change length", "how many days"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A tutor can change a weekly slot only from a day at least this many days away", type: "days", show: slotsOn,
+        help: "Changing the day, start time or length. The change starts on a day the tutor picks, never touches past lessons or any lesson already marked, paid or invoiced, and the tutor never sees a price. For example 7: today is Monday, the earliest start is next Monday." },
+      { path: "tutor_edit.stop_notice_days", keywords: ["notice", "stop slot", "cancel slot", "leave", "how many days"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A tutor can stop a weekly slot only from a day at least this many days away", type: "days", show: slotsOn,
+        help: "Stopping a slot for good needs the same notice or more: this can't be lower than the notice for a change. Its coming lessons that nobody has marked, paid or invoiced are cancelled with no charge." },
+      { path: "tutor_edit.inside_notice", keywords: ["short notice", "too late", "request", "approve", "refuse"], parent: ["lessons.timetable_editing", "lessons.tutors_edit.weekly_slots"], label: "A change or stop that is closer than that", type: "select", show: slotsOn, options: [
+        o("request", "Becomes a request an admin approves"), o("refuse", "Is refused, with the reason in plain words")],
+        help: "Requests wait under “Waiting for you” on the centre Home, like every other request, and run out after the days set above. Staff are told of every change in the Tutor changes list; TutorDeck does not message the family." },
       { path: "lessons.tutors_edit.generate", keywords: ["create lessons", "timetable"], parent: ["lessons.timetable_editing"], label: "A tutor may create their own lessons from their weekly slots", type: "toggle", show: tutorsChange,
         help: "The same button you have, but only for that tutor's own slots. Pressing it twice makes nothing twice, and holidays are skipped." },
       { path: "lessons.tutors_edit.one_off", keywords: ["extra lesson", "ad hoc", "single lesson"], parent: ["lessons.timetable_editing"], label: "A tutor may add a one-off lesson", type: "toggle", show: tutorsChange,
@@ -291,7 +357,16 @@
       { path: "lessons.auto_assign_tutors", keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], keywords: ["assigned tutor", "automatic", "student's tutors", "link tutor"], label: "A weekly slot with a tutor also adds that tutor to the student's assigned tutors", type: "toggle",
         help: "Only ever adds: nobody is taken off. Switch it off to choose assigned tutors by hand on the student's page." },
       { path: "lessons.tutors_see_parent_contact", keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], keywords: ["phone number", "privacy", "whatsapp number", "parent details", "contact"], label: "Tutors can see parents' contact details", type: "toggle",
-        help: "Tutors always see student names and levels." }
+        help: "Tutors always see student names and levels." },
+      { path: "tutors.may_contact_parents", keywords: ["whatsapp", "call parents", "message parents", "direct contact", "tutor parent", "phone"], parent: ["lessons.tutors_see_parent_contact"], label: "Tutors may contact parents directly", type: "select", options: [
+        o("off", "No: tutors don't contact parents through TutorDeck"), o("tap_to_contact", "Yes: a tutor's lesson shows the parent's number with WhatsApp and call buttons")],
+        help: "Only for students assigned to that tutor, and only on their own lessons. Choosing yes shows the number even with the switch above off; with that switch on, tutors still see the number as before (the buttons need this choice). TutorDeck sends nothing itself." },
+      // T24c.5 (a tutor leaves a centre): what the centre asks of someone ending a tutor's membership. Read as of today; db/migration_leave_centre.sql checks both.
+      { path: "tutors.leave_min_notice_days", keywords: ["notice period", "resign", "quit", "tutor leaves", "last day", "leaving"], label: "Notice a tutor should give before leaving (days, 0-365; 0 = none asked)", type: "number",
+        help: "Whoever ends a tutor's membership sees this. A shorter notice is still possible, but they must type why." },
+      { path: "tutors.leave_requires_pay_settled", keywords: ["tutor leaves", "final pay", "owed pay", "unpaid", "leaving", "end membership"], label: "Ending a tutor's membership while their pay is not settled", type: "select", options: [
+        o("warn", "Warn me, then let me go ahead"), o("block", "Don't allow it until their pay is settled")],
+        help: "Nothing is ever paid or deleted automatically either way. Their past lessons and pay history stay at the centre." }
     ]},
     { id: "tutor_pay", n: 8, title: "Tutor pay", fields: [
       { path: "tutor_pay.mode", keywords: ["salary", "wages", "payroll", "commission", "pay run", "payslip", "report"], label: "Tutor pay", type: "select", options: [o("off", "Off"), o("report", "Lessons-taught report only"), o("full", "Full pay calculation")] },
@@ -350,11 +425,18 @@
         whatsapp_template: "Hi {name}, this is {centre}. Invoice {number} for {amount} is due on {due_date}.\nYou can see it and pay by PayNow here: {link}\nThank you!" },
       email: { mode: "off", receipts: false, late_fee_notice: false, reminders: { enabled: false, first_after_days: 3, repeat_days: 7, max_count: 3 }, daily_cap: 200, per_hour: 60,
         templates: { invoice: { subject: "", body: "" }, receipt: { subject: "", body: "" }, reminder: { subject: "", body: "" }, late_fee: { subject: "", body: "" } } },
+      whatsapp: { enabled: false, test_mode: false, lesson_reminder: { enabled: false, hours_before: 24 }, invoice: { mode: "off" }, overdue: { enabled: false, first_after_days: 3, repeat_days: 7, max_count: 3 },
+        receipt: { enabled: false }, absence: { enabled: false }, staff_alert: { enabled: false, number: "", on_move: true, on_cancel: true, on_add: true }, quiet_hours: { enabled: true, from: "21:00", to: "08:00" },
+        daily_cap: 100, per_hour: 30, templates: {
+          lesson_reminder: { name: "", language: "", vars: [] }, invoice: { name: "", language: "", vars: [] }, overdue: { name: "", language: "", vars: [] },
+          receipt: { name: "", language: "", vars: [] }, absence: { name: "", language: "", vars: [] }, staff_alert: { name: "", language: "", vars: [] } } },
       payments: { modes: ["manual_paynow"], paynow: { type: "uen", id: "" }, statement_bank: "custom", statement: { auto_confirm: "exact_only", window_before_days: 7, window_after_days: 90 }, hitpay: { paynow: true, cards: false },
         gateway_fees: "absorb", partial_payments: true, overpayments: "credit" },
       lessons: { class_type: "both", timetable_editing: "admin_only", tutors_edit: { postpone: true, cancel: false, weekly_slots: false, generate: false, one_off: false, link: false },
         min_notice_hours: 24, max_changes_per_month: 0, request_expiry_days: 14, notify_family: "list_for_admin", attendance_by: "tutor", attendance_window_days: 14, backfill_allowed_days: 31, cancellations_marked_by: "admin", compensation_entered_by: "admin", trials_flagged_by: "admin", remarks: { required: false, deadline_hours: 24, visibility: "admin_only" },
         missed_remarks_reminders: true, replacement_tutors: true, auto_assign_tutors: true, tutors_see_parent_contact: false },
+      tutor_edit: { change_notice_days: 7, stop_notice_days: 14, inside_notice: "request" },
+            tutors: { may_contact_parents: "off", leave_min_notice_days: 0, leave_requires_pay_settled: "warn" },
       tutor_pay: { mode: "report", payable_when: "parent_paid", rate_model: "per_hour", percent_base: "billed_after_discounts", part_payments: "after_full", cancelled_lessons: "pay_if_charged", group_count: "attended", adjustments: true,
         cycle: { cutoff_day: 31, pay_day: 7 }, payout_method: "manual_list", tutors_see_own_pay: "per_lesson_and_total" },
       data: {}
@@ -431,6 +513,11 @@
     }
     if (!Array.isArray(s.payments.modes) || !s.payments.modes.length) e.push("Pick at least one way for parents to pay.");
     var mn = s.lessons.min_notice_hours; if (mn != null && !(Number.isSafeInteger(mn) && mn >= 0 && mn <= 168)) e.push("Notice before a tutor's change must be 0–168 hours.");
+    var te = s.tutor_edit;                                                              // T6.5 (db: org_validate_settings in migration_tutor_edit_slots.sql)
+    if (te) {
+      ["change_notice_days", "stop_notice_days"].forEach(function (k) { if (te[k] != null && !(Number.isSafeInteger(te[k]) && te[k] >= 0 && te[k] <= 180)) e.push("Notice for a weekly-slot change or stop must be 0–180 days."); });
+      if (te.stop_notice_days != null && te.change_notice_days != null && te.stop_notice_days < te.change_notice_days) e.push("Stopping a weekly slot needs at least as many days of notice as changing it.");
+    }
     var mc = s.lessons.max_changes_per_month; if (mc != null && !(Number.isSafeInteger(mc) && mc >= 0 && mc <= 500)) e.push("Changes per tutor per month must be 0–500 (0 = no limit).");
     var st = s.payments.statement;                                                    // T34 (db: org_validate_settings in migration_statement_matching.sql)
     if (st) {
@@ -440,6 +527,8 @@
     }
     var rx = s.lessons.request_expiry_days; if (rx != null && !(Number.isSafeInteger(rx) && rx >= 1 && rx <= 90)) e.push("A request must wait 1–90 days for an answer.");
     var bd = s.lessons.backfill_allowed_days; if (bd != null && !(Number.isSafeInteger(bd) && bd >= 0 && bd <= 366)) e.push("Days staff may add past lessons must be 0–366 (0 = off).");
+    var ln = s.tutors && s.tutors.leave_min_notice_days; if (ln != null && !(Number.isSafeInteger(ln) && ln >= 0 && ln <= 365)) e.push("Notice for a tutor leaving must be 0–365 days.");
+    var lp = s.tutors && s.tutors.leave_requires_pay_settled; if (lp != null && lp !== "warn" && lp !== "block") e.push("Choose what happens when a tutor leaves with pay unsettled.");
     var aw = s.lessons.attendance_window_days; if (aw != null && !(Number.isSafeInteger(aw) && aw >= 1 && aw <= 60)) e.push("Attendance window must be 1–60 days.");
     var gd = s.invoicing.generate.day; if (!(gd >= 1 && gd <= 28)) e.push("Invoice day must be 1–28 (so it exists in every month).");
     var cd = s.tutor_pay.cycle; if (!(cd.cutoff_day >= 1 && cd.cutoff_day <= 31) || !(cd.pay_day >= 1 && cd.pay_day <= 31)) e.push("Pay days must be 1–31.");
@@ -478,6 +567,25 @@
         });
       });
       if (em.mode && em.mode !== "off" && s.invoicing && s.invoicing.delivery && s.invoicing.delivery.share_link === false) e.push("Emailing invoices needs the shareable invoice link switched on.");
+    }
+    // WhatsApp (T41); every rule is repeated in org_validate_settings() in db/migration_whatsapp.sql (tests/whatsapp-core.test.js and tests/org-settings.test.js compare them)
+    var wa = s.whatsapp;
+    if (wa) {
+      var okBool = function (v) { return v == null || typeof v === "boolean"; };
+      [wa.enabled, wa.test_mode, wa.lesson_reminder && wa.lesson_reminder.enabled, wa.overdue && wa.overdue.enabled, wa.receipt && wa.receipt.enabled, wa.absence && wa.absence.enabled,
+        wa.staff_alert && wa.staff_alert.enabled, wa.staff_alert && wa.staff_alert.on_move, wa.staff_alert && wa.staff_alert.on_cancel, wa.staff_alert && wa.staff_alert.on_add, wa.quiet_hours && wa.quiet_hours.enabled]
+        .forEach(function (v) { if (!okBool(v)) e.push("WhatsApp options must be yes or no."); });
+      if (wa.invoice && wa.invoice.mode != null && ["off", "staff_send", "auto_on_issue"].indexOf(wa.invoice.mode) < 0) e.push("WhatsApp invoices to parents: pick an option.");
+      [[wa.lesson_reminder && wa.lesson_reminder.hours_before, 1, 72, "Send the lesson reminder 1–72 hours before the lesson."],
+        [wa.overdue && wa.overdue.first_after_days, 1, 90, "Send the first WhatsApp reminder 1–90 days after the due date."], [wa.overdue && wa.overdue.repeat_days, 0, 90, "Repeat WhatsApp reminders every 0–90 days (0 = only one reminder)."],
+        [wa.overdue && wa.overdue.max_count, 1, 10, "Send 1–10 WhatsApp reminders at most."], [wa.daily_cap, 1, 1000, "WhatsApp messages per day must be 1–1000."], [wa.per_hour, 1, 1000, "WhatsApp messages per hour must be 1–1000."]
+      ].forEach(function (r) { if (r[0] != null && !(Number.isSafeInteger(r[0]) && r[0] >= r[1] && r[0] <= r[2])) e.push(r[3]); });
+      var qh = wa.quiet_hours || {};
+      ["from", "to"].forEach(function (k) { if (qh[k] != null && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(qh[k]))) e.push("Quiet hours must be times like 21:00 and 08:00."); });
+      if (wa.staff_alert && wa.staff_alert.number != null && !/^(\+[1-9][0-9]{7,14})?$/.test(String(wa.staff_alert.number))) e.push("The staff alert number must start with + and the country code, like +6591234567.");
+      if (WA) WA.checkTemplates(wa.templates).forEach(function (m) { e.push(m); });
+      var waLink = wa.enabled && ((wa.invoice && wa.invoice.mode && wa.invoice.mode !== "off") || (wa.overdue && wa.overdue.enabled));
+      if (waLink && s.invoicing && s.invoicing.delivery && s.invoicing.delivery.share_link === false) e.push("WhatsApp invoice messages need the shareable invoice link switched on.");
     }
     return e;
   }
@@ -607,7 +715,7 @@
     if (f.type === "toggle") return v ? "Yes" : "No";
     if (f.type === "money") return "S$" + (Math.floor(v / 100)) + "." + ("0" + (v % 100)).slice(-2);
     if (f.type === "percent") return (v / 100) + "%";
-    if (f.type === "list") return (v || []).join(", ");
+    if (f.type === "list" || f.type === "words") return (v || []).join(", ") || "—";
     if (f.type === "multi") return (v || []).map(function (x) { var hit = (f.options || []).filter(function (op) { return op[0] === x; })[0]; return hit ? hit[1].split(" — ")[0] : x; }).join(", ");
     if (f.options) { var h = f.options.filter(function (op) { return op[0] === v; })[0]; return h ? h[1] : String(v); }
     return v == null || v === "" ? "—" : String(v);

@@ -12,6 +12,7 @@ const LINKP = fs.readFileSync(require.resolve("../db/migration_tutor_link_propos
 const OWN = fs.readFileSync(require.resolve("../db/migration_tutor_own_lessons.sql"), "utf8");   // T6 step 2: the validator that knows the tutor-editing options
 const CREDITS = fs.readFileSync(require.resolve("../db/migration_makeup_credits.sql"), "utf8");   // T18 step 4: the validator that knows the make-up credit options   // T6 step 2: the validator that knows the tutor-editing options
 const PAST = fs.readFileSync(require.resolve("../db/migration_past_lessons.sql"), "utf8");
+const LEAVE = fs.readFileSync(require.resolve("../db/migration_leave_centre.sql"), "utf8");   // T24c.5: the validator that also knows the two tutors.* leave settings
 const B9FIX = fs.readFileSync(require.resolve("../db/migration_b9_fix.sql"), "utf8");   // B9-FIX D1: the validator that also knows billing.deposit.refund_started_by   // T3.10: the validator that knows lessons.backfill_allowed_days
 const PAYOUT_SQL = fs.readFileSync(require.resolve("../db/migration_payout_permission.sql"), "utf8");
 
@@ -153,7 +154,7 @@ test("T4 S0/S4/S6: trial, percentage-pay and the unbuilt deposit options are 'co
   assert.deepEqual(field("tutor_pay.payout_method").soonOptions, ["bank_file"], "only the manual list is built; the bank file waits for the owner's bank");
   assert.ok(field("billing.deposit.due").soonOptions.includes("before_first_lesson"));
   // the sub-headings carry the same badge and say what is missing (the deposit heading is live from S4: it says what is still to come)
-  for (const g of S.STEPS.flatMap((s) => s.fields).filter((f) => f.type === "group")) { if (g.label !== "Refundable deposit" && g.label !== "Late fees") assert.equal(g.soon, true, g.label); assert.match(g.help, /later update/); }
+  for (const g of S.STEPS.flatMap((s) => s.fields).filter((f) => f.type === "group" && f.label !== "WhatsApp messages")) { if (g.label !== "Refundable deposit" && g.label !== "Late fees") assert.equal(g.soon, true, g.label); assert.match(g.help, /later update/); }
   // T4 S6: every late-fee option is built (proposals a person approves or waives); only "a line on the next invoice" is still to come
   for (const p of ["billing.late_fee.enabled", "billing.late_fee.repeat", "billing.late_fee.type", "billing.late_fee.amount_cents", "billing.late_fee.percent_bp", "billing.late_fee.after_days",
     "billing.late_fee.cap_cents", "billing.late_fee.show_as", "billing.late_fee.waived_by"]) assert.ok(!field(p).soon, p + " is built in S6");
@@ -667,4 +668,72 @@ test("B9-FIX D1: who may start a deposit refund is a centre setting; the form an
   assert.deepEqual(sql, ["issue_invoices", "owner", "record_payments"]);
   assert.equal(S.get(S.defaults(), "billing.deposit.refund_started_by"), "issue_invoices");
   assert.ok(B9FIX.includes("refund_approved_by"), "the cumulative validator still carries the approval rule");
+});
+
+// ---- T6.5: a tutor changes or stops their own weekly slot from a day, with notice; tutors tap to contact parents (db/migration_tutor_edit_slots.sql, tests/sql/tutor_edit_slots_test.sql)
+const TEDIT = fs.readFileSync(require.resolve("../db/migration_tutor_edit_slots.sql"), "utf8");
+test("T6.5: the two selects have the same values in the form and in the database, and each value is accepted by the form", () => {
+  const sqlVals = (re) => TEDIT.match(re)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1)).sort();
+  assert.deepEqual(field("tutor_edit.inside_notice").options.map((x) => x[0]).sort(), sqlVals(/\{tutor_edit,inside_notice\}' not in \(([^)]*)\)/));
+  assert.deepEqual(field("tutors.may_contact_parents").options.map((x) => x[0]).sort(), sqlVals(/\{tutors,may_contact_parents\}' not in \(([^)]*)\)/));
+  assert.deepEqual(field("tutor_edit.inside_notice").options.map((x) => x[0]).sort(), ["refuse", "request"]);
+  assert.deepEqual(field("tutors.may_contact_parents").options.map((x) => x[0]).sort(), ["off", "tap_to_contact"]);
+  for (const [path, vals] of [["tutor_edit.inside_notice", ["request", "refuse"]], ["tutors.may_contact_parents", ["off", "tap_to_contact"]]]) {
+    for (const v of vals) { const s = S.defaults("centre"); s.profile.trading_name = "T"; S.set(s, path, v); assert.deepEqual(S.validate(s), [], path + " = " + v); }
+    const bad = S.defaults("centre"); bad.profile.trading_name = "T"; S.set(bad, path, "nope"); assert.ok(S.validate(bad).length, path + " = nope is refused");
+  }
+});
+test("T6.5: defaults are 7 days, 14 days, request, off, and the database assumes the same when a key is missing", () => {
+  const d = S.defaults("centre");
+  assert.equal(S.get(d, "tutor_edit.change_notice_days"), 7);
+  assert.equal(S.get(d, "tutor_edit.stop_notice_days"), 14);
+  assert.equal(S.get(d, "tutor_edit.inside_notice"), "request");
+  assert.equal(S.get(d, "tutors.may_contact_parents"), "off");
+  assert.equal(S.get(d, "lessons.tutors_see_parent_contact"), false, "the older switch keeps its default");
+  assert.match(TEDIT, /change_notice_days\}', ''\)::int, 7\)/);
+  assert.match(TEDIT, /stop_notice_days\}', ''\)::int, 14\)/);
+  assert.match(TEDIT, /inside_notice\}', 'request'\)/);
+  assert.match(TEDIT, /may_contact_parents\}', 'off'\)/);
+});
+test("T6.5: the notice limits are 0-180 whole days and a stop needs at least the change notice, in the form and in the database", () => {
+  const mk = (ch, st) => { const s = S.defaults("centre"); s.profile.trading_name = "T"; s.tutor_edit.change_notice_days = ch; s.tutor_edit.stop_notice_days = st; return S.validate(s); };
+  assert.deepEqual(mk(0, 0), []); assert.deepEqual(mk(180, 180), []); assert.deepEqual(mk(7, 14), []); assert.deepEqual(mk(10, 10), []);
+  assert.ok(mk(181, 181).length, "181 is too many"); assert.ok(mk(-1, 5).length, "negative"); assert.ok(mk(7.5, 14).length, "fraction");
+  assert.ok(mk(10, 9).some((m) => /at least as many days/.test(m)), "stop below change is refused in plain words");
+  assert.match(TEDIT, /between 0 and 180/);
+  assert.match(TEDIT, /Stopping a weekly slot needs at least as many days of notice as changing it/);
+});
+test("T6.5: the new fields have labels and help, are built (not soon), and show only when tutors may change their weekly slots", () => {
+  for (const p of ["tutor_edit.change_notice_days", "tutor_edit.stop_notice_days", "tutor_edit.inside_notice", "tutors.may_contact_parents"]) {
+    const f = field(p); assert.ok(f, p); assert.ok(f.label && f.help, p + " has a label and help"); assert.ok(!f.soon && !(f.soonOptions || []).length, p + " is built");
+  }
+  const off = S.defaults("centre"), on = S.defaults("centre"); on.lessons.timetable_editing = "tutors_direct"; on.lessons.tutors_edit.weekly_slots = true;
+  const direct = S.defaults("centre"); direct.lessons.timetable_editing = "tutors_direct";
+  for (const p of ["tutor_edit.change_notice_days", "tutor_edit.stop_notice_days", "tutor_edit.inside_notice"]) {
+    assert.ok(!field(p).show(off), p + " is hidden when only admins edit"); assert.ok(!field(p).show(direct), p + " is hidden while the weekly-slots switch is off"); assert.ok(field(p).show(on), p + " shows when tutors may change their weekly slots");
+  }
+  const tutorsOwn = S.STEPS.flatMap((s) => s.fields).find((f) => f.path === "lessons.timetable_editing");
+  assert.ok(!(tutorsOwn.soonOptions || []).length && tutorsOwn.options.some((x) => x[0] === "tutors_direct"), "tutors editing their own lessons is a built option, not 'soon'");
+  assert.match(field("tutors.may_contact_parents").help, /assigned to that tutor/);
+});
+
+test("T24c.5: a tutor leaving is a centre setting: the form and the database have the same values, the defaults are the owner's, every value is accepted and every bad one refused", () => {
+  const n = field("tutors.leave_min_notice_days"), p = field("tutors.leave_requires_pay_settled");
+  assert.ok(n && p && !n.soon && !p.soon, "both built, not marked soon");
+  const m = LEAVE.match(/\{tutors,leave_requires_pay_settled\}' not in \(([^)]*)\)/);
+  assert.ok(m, "the validator checks the pay rule");
+  const sql = m[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1)).sort();
+  assert.deepEqual(p.options.map((x) => x[0]).sort(), sql);
+  assert.deepEqual(sql, ["block", "warn"]);
+  assert.match(LEAVE, /\('\{tutors,leave_min_notice_days\}', 0, 365,/, "the database range is 0-365 like the form");
+  assert.equal(S.get(S.defaults(), "tutors.leave_min_notice_days"), 0);
+  assert.equal(S.get(S.defaults(), "tutors.leave_requires_pay_settled"), "warn");
+  assert.ok(LEAVE.includes("refund_approved_by") && LEAVE.includes("refund_started_by"), "the cumulative validator still carries b9_fix's rules");
+  const d = () => S.defaults();
+  for (const v of ["warn", "block"]) { const s = d(); s.tutors.leave_requires_pay_settled = v; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], v); }
+  for (const v of [0, 1, 7, 365]) { const s = d(); s.tutors.leave_min_notice_days = v; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], String(v)); }
+  for (const v of [-1, 366, 1.5, "7"]) { const s = d(); s.tutors.leave_min_notice_days = v; assert.ok(S.validate(s).some((x) => /Notice for a tutor leaving/.test(x)), String(v)); }
+  { const s = d(); s.tutors.leave_requires_pay_settled = "maybe"; assert.ok(S.validate(s).some((x) => /pay unsettled/.test(x))); }
+  { const s = d(); delete s.tutors; assert.deepEqual(S.validate(s).filter((x) => /leaving/i.test(x)), [], "settings saved before this stay valid"); }
+  assert.ok(S.fieldGroup("tutors.leave_min_notice_days") === "now" && S.fieldGroup("tutors.leave_requires_pay_settled") === "now", "a process rule: it applies today, not from next month");
 });

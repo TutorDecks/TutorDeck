@@ -247,5 +247,12 @@
     var f = h === "paid" ? $("pid") : (h === "imsg" ? $("imsg") : $("rmsg"));
     setTimeout(function () { try { f.focus({ preventScroll: true }); } catch (e) {} }, 80);
   }
-  TL.requireAuth("settings", init);
+  // (T24c.5) a tutor who left a centre keeps a read-only look at their own pay there for 12 months: show the link only when there is something to look at
+  async function pastPayLink() {
+    try {
+      var r = await window.sb.rpc("tutor_ended_pay_centres");
+      if (!r.error && r.data && r.data.length) $("past-pay-card").style.display = "";
+    } catch (e) { /* the leave functions aren't installed yet: no card */ }
+  }
+  TL.requireAuth("settings", function () { pastPayLink(); return init.apply(this, arguments); });
 })();

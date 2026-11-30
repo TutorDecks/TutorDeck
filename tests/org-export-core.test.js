@@ -10,7 +10,7 @@ const path = require("node:path");
 const cp = require("node:child_process");
 const os = require("node:os");
 const X = require("../assets/js/org-export-core.js");
-const SQL = fs.readFileSync(path.join(__dirname, "..", "db", "migration_ux2_export.sql"), "utf8");
+const SQL = fs.readFileSync(path.join(__dirname, "..", "db", "migration_family_tools.sql"), "utf8");
 
 // ---------------------------------------------------------------- the database's catalogue, parsed out of the migration
 function sqlCatalogue() {

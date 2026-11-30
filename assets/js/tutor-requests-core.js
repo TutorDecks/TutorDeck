@@ -28,13 +28,15 @@
       case "save_slot": return r.slot_id ? "Change the weekly slot to " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "")
                                         : "Add a weekly slot on " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "");
       case "stop_slot": return "Stop the weekly slot";
+      case "slot_change": return "Change the weekly slot to " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.new_start) + (r.new_end ? " – " + timeText(r.new_end) : "") + " from " + dayText(r.from_date);
+      case "slot_stop": return "Stop the weekly slot from " + dayText(r.from_date);
       case "generate": return "Create lessons from " + dayText(r.from_date) + " to " + dayText(r.to_date);
       case "link": return (r.link ? "Set the online link" : "Remove the online link") + (r.link_scope === "lesson" ? " for this lesson" : " for this student");
       default: return "A change";
     }
   }
   // The line above it: for a tutor "Move Ann"; for staff "Tutor One asks to move Ann".
-  var VERB = { postpone: "move", revert: "put back", cancel: "cancel", add_lesson: "add a lesson for", save_slot: "change the weekly slot of", stop_slot: "stop the weekly slot of", generate: "create lessons", link: "set the online link of" };
+  var VERB = { postpone: "move", revert: "put back", cancel: "cancel", add_lesson: "add a lesson for", save_slot: "change the weekly slot of", stop_slot: "stop the weekly slot of", slot_change: "change the weekly slot of", slot_stop: "stop the weekly slot of", generate: "create lessons", link: "set the online link of" };
   function headline(r, forStaff) {
     var kid = (r && r.student_name) || "";
     var verb = VERB[r && r.kind] || "change";
@@ -46,7 +48,7 @@
   function now(r) {
     if (!r) return "";
     if (r.lesson_date && (r.kind === "postpone" || r.kind === "revert" || r.kind === "cancel" || (r.kind === "link" && r.link_scope === "lesson"))) return "Now " + when(r.lesson_date, r.start_time);
-    if (r.slot_id && (r.kind === "save_slot" || r.kind === "stop_slot") && r.slot_start) return "Now every " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.slot_start) + (r.slot_end ? " – " + timeText(r.slot_end) : "");
+    if (r.slot_id && (r.kind === "save_slot" || r.kind === "stop_slot" || r.kind === "slot_change" || r.kind === "slot_stop") && r.slot_start) return "Now every " + (WDM[Number(r.weekday)] || "") + " " + timeText(r.slot_start) + (r.slot_end ? " – " + timeText(r.slot_end) : "");
     return "";
   }
   var STATUS = {

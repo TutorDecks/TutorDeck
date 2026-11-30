@@ -38,9 +38,10 @@
       ["id", C.id], ["membership_id", "The tutor (people_tutors_and_staff.csv id)."], ["method", "bank, paynow_mobile or paynow_uen."], ["bank_name", "Bank, for a bank account."],
       ["paynow_id", "PayNow mobile number or UEN (masked unless you chose full numbers)."], ["account_no", "Bank account number (masked unless you chose full numbers)."],
       ["account_holder", "Name on the account (first letter only unless you chose full numbers)."], ["created_at", "When these details were saved (UTC)."]]],
-    ["households", "families.csv", "Families", "One row per family (household). Students link to a family.", [["id", C.id], ["name", "Family name."], ["phone_key", "The family's phone number in a plain form used to match siblings."], ["created_at", C.created]]],
+    ["households", "families.csv", "Families", "One row per family (household). Students link to a family.", [["id", C.id], ["name", "Family name."], ["phone_key", "The family's phone number in a plain form used to match siblings."], ["merged_into", "Blank for a normal family. If this family was merged into another, that family's id (its students and parents moved there; its old invoices and payments keep this family)."], ["created_at", C.created]]],
     ["guardians", "parents_guardians.csv", "Parents and guardians", "Parents' and guardians' names and contact details. This is personal data under the PDPA: keep this file private.", [
-      ["id", C.id], ["household_id", "The family (families.csv id)."], ["name", "Parent or guardian's name."], ["relation", "Relationship to the student."], ["phone", "Phone number."], ["email", "Email address."], ["created_at", C.created]]],
+      ["id", C.id], ["household_id", "The family (families.csv id)."], ["name", "Parent or guardian's name."], ["relation", "Relationship to the student."], ["phone", "Phone number."], ["email", "Email address."],
+      ["whatsapp_ok", "True if this parent agreed to WhatsApp messages."], ["whatsapp_ok_by", C.who("Who recorded the consent")], ["whatsapp_ok_at", "When consent was recorded or withdrawn (UTC)."], ["whatsapp_ok_source", "staff, or stop_reply (the parent replied STOP)."], ["whatsapp_status", "ok, or bad (WhatsApp could not deliver to this number)."], ["created_at", C.created]]],
     ["students", "students.csv", "Students", "One row per student, including those who have left (see active and end_date).", [
       ["id", C.id], ["household_id", "The family (families.csv id)."], ["name", "Student's name."], ["kind", "individual or group, if used."], ["level", "School level."], ["contact", "Contact number or note entered for the student."],
       ["recipient_name", "Who invoices are addressed to."], ["household", "The family name as originally typed."], ["location", "Where lessons happen, if recorded."], ["online_link", "Online lesson link, if any."],
@@ -148,7 +149,7 @@
     ["statement_payer_links", "statement_payer_names.csv", "Remembered payer names", "Names that appear on your bank statement and the family each was matched to.", [
       ["id", C.id], ["payer_key", "The payer name, simplified for matching."], ["household_id", "The family."], ["times_used", "How often it was used."], ["last_used", "Date last used."], ["created_at", C.created]]],
     ["schedule_requests", "tutor_requests.csv", "Tutor requests", "Each change a tutor asked for when the centre asks tutors to propose (move, cancel, add a lesson, weekly slot, online link), and how staff answered.", [
-      ["id", C.id], ["membership_id", "The tutor who asked (people_tutors_and_staff.csv id)."], ["kind", "postpone, revert, cancel, add_lesson, save_slot, stop_slot, generate or link."], ["student_id", "The student."],
+      ["id", C.id], ["membership_id", "The tutor who asked (people_tutors_and_staff.csv id)."], ["kind", "postpone, revert, cancel, add_lesson, save_slot, stop_slot, slot_change, slot_stop, generate or link."], ["student_id", "The student."],
       ["lesson_id", "The lesson."], ["slot_id", "The weekly slot."], ["reason", "The tutor's own words."], ["status", "pending, approved, declined, cancelled, expired or no_longer_possible."],
       ["decision_code", "The rule that stopped it, if any."], ["decision_reason", "What staff or the system told the tutor."], ["decided_by", C.who("Who answered")], ["decided_at", "When (UTC)."],
       ["created_at", C.created], ["expires_at", "When it runs out (UTC)."]]],
@@ -159,6 +160,16 @@
     ["email_send_log", "emails_sent_log.csv", "Emails to families: send log", "Every attempt to send an email to a family, with the result. The address is masked.", [
       ["id", "Number of the entry."], ["queue_id", "The queued email (emails_queued.csv id)."], ["kind", "What kind of email."], ["invoice_id", "The invoice."], ["guardian_id", "The parent or guardian."],
       ["to_masked", "The address, masked."], ["template", "Wording used."], ["result", "sent, retry, failed, bounced, blocked_preview, skipped or cancelled."], ["attempt", "Attempt number."], ["by_user", C.who("Who triggered it")], ["at", "When (UTC)."]]],
+    ["wa_queue", "whatsapp_queued.csv", "WhatsApp messages: queue", "Each WhatsApp message to a family or to your staff number that was asked for, waiting, held, sent or stopped.", [
+      ["id", C.id], ["kind", "lesson_reminder, invoice, overdue, receipt, absence or staff_alert."], ["invoice_id", "The invoice."], ["payment_id", "The payment (for a receipt)."], ["lesson_id", "The lesson."], ["household_id", "The family."],
+      ["guardian_id", "The parent or guardian."], ["reminder_no", "Which overdue reminder this is."], ["status", "queued, held, sending, sent, failed, cancelled or skipped."], ["reason", "Why it was held, skipped or failed."],
+      ["attempts", "Send attempts."], ["not_before", "Not sent before (UTC)."], ["requested_by", C.who("Who asked for it")], ["requested_at", "When (UTC)."], ["updated_at", "Last change (UTC)."]]],
+    ["wa_send_log", "whatsapp_sent_log.csv", "WhatsApp messages: send log", "Every attempt to send a WhatsApp message and what Meta reported back. The number is masked.", [
+      ["id", "Number of the entry."], ["queue_id", "The queued message (whatsapp_queued.csv id)."], ["kind", "What kind of message."], ["invoice_id", "The invoice."], ["lesson_id", "The lesson."], ["guardian_id", "The parent or guardian."],
+      ["to_masked", "The number, masked."], ["template", "Template type used."], ["result", "sent, delivered, read, failed, retry, held, stopped, skipped, cancelled, blocked_preview or test_sent."], ["attempt", "Attempt number."],
+      ["by_user", C.who("Who triggered it")], ["at", "When (UTC)."]]],
+    ["wa_templates", "whatsapp_templates.csv", "WhatsApp templates: Meta approval status", "Which message templates were last seen as approved, pending or rejected in your Meta account.", [
+      ["kind", "The message type."], ["meta_name", "The template name in Meta."], ["language", "Template language."], ["status", "approved, pending, rejected, paused, disabled, missing or unchecked."], ["checked_at", "When it was last checked (UTC)."]]],
     ["org_counters", "invoice_number_counters.csv", "Invoice number counters", "The next number for invoices and credit notes.", [
       ["series", "invoice or credit_note."], ["next_number", "The next number to be used."], ["locked", "True once a number has been issued."], ["created_at", C.created]]],
     ["org_invite_mail_log", "invitation_emails_sent.csv", "Invitation emails sent", "When invitation emails were sent to tutors and staff, and whether they were delivered.", [
@@ -177,16 +188,34 @@
       ["per_student_cents", "Per-student fee, in cents."], ["fee_cents", "Fee charged, in cents."], ["billable", "False for a free pilot month."], ["waived_reason", "Why a month was waived."],
       ["override_students", "Agreed student number used, if any."], ["computed_at", "When it was worked out (UTC)."]]],
     ["support_access_grants", "support_access.csv", "Support access", "Each time you let TutorDeck support look at your data, and until when.", [
-      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]]
+      ["id", C.id], ["granted_by", C.who("Who gave access")], ["reason", "Reason."], ["expires_at", "Access ended or ends (UTC)."], ["revoked_at", "When it was withdrawn (UTC)."], ["created_at", C.created]]],
+    ["tutor_leaves", "tutor_leaves.csv", "Tutors leaving", "Every time a tutor asked to leave, or the centre ended a tutor's membership: the last day, the reason, whether the pay was settled and how many lessons and weekly slots were left without a tutor. Never edited.", [
+      ["id", C.id], ["membership_id", "The tutor's membership (people.csv id)."], ["tutor_name", "The tutor's name (looked up for you)."], ["status", "asked, scheduled, ended, declined, cancelled or withdrawn."],
+      ["requested_last_day", "The last day the tutor asked for."], ["requested_at", "When the tutor asked (UTC)."], ["requested_by", C.who("Who asked")], ["note", "The tutor's note."],
+      ["decided_at", "When the centre answered (UTC)."], ["decided_by", C.who("Who answered")], ["decision_note", "The centre's note."], ["last_day", "The last day the tutor works at the centre."],
+      ["reason", "The reason given for ending the membership."], ["override_reason", "Why a shorter notice than the centre's rule was accepted."], ["pay_ack", "True if the centre ticked that it knew pay was still owed."],
+      ["pay_outstanding_cents", "Pay still owed when it was scheduled, in cents (blank if the person may not see pay)."], ["pay_held_cents", "Pay on hold when it was scheduled, in cents (blank if the person may not see pay)."],
+      ["future_lessons", "Lessons after the last day at that moment."], ["lessons_unassigned", "Lessons left without a tutor."], ["slots_unassigned", "Weekly slots left without a tutor."],
+      ["started_at", "When it was scheduled (UTC)."], ["started_by", C.who("Who scheduled it")], ["ended_at", "When the membership ended (UTC)."], ["returned_at", "When the tutor came back (UTC)."],
+      ["cancelled_at", "When it was cancelled (UTC)."], ["created_at", C.created]]],
+    ["family_events", "family_changes.csv", "Family changes", "Every time staff moved a student, merged or split families, split a merge back or moved family credit, with the reason they gave. Never edited.", [
+      ["id", C.id], ["kind", "move, merge, split, merge_undo or credit_transfer."], ["household_id", "The family left / kept / split / credit taken from (families.csv id)."], ["household_name", "That family's name (looked up for you)."],
+      ["other_household_id", "The family joined / absorbed / created / credit given to (families.csv id)."], ["other_household_name", "That family's name (looked up for you)."],
+      ["student_ids", "The students moved (students.csv ids)."], ["guardian_ids", "The parents or guardians moved (parents_guardians.csv ids)."], ["cents", "Credit moved, in cents."],
+      ["reverses_id", "For a split back: the merge it reversed."], ["reason", "The reason staff gave."], ["summary", "Counts of what else changed (draft invoices cancelled and so on)."],
+      ["created_by", C.who("Who did it")], ["created_at", C.created]]]
   ].map(function (t) { return { tbl: t[0], file: t[1], title: t[2], about: t[3], cols: t[4] }; });
   // what is never in the export, each with its reason (the same words are in the database catalogue)
   var EXCLUDED = [
     { tbl: "audit_log", title: "Audit log", reason: "The audit log is TutorDeck's own tamper-evident record of who changed what. It holds copies of whole rows and login ids, and it is never put in a file you can edit; ask TutorDeck support if you need to see it." },
+    { tbl: "wa_secrets", title: "WhatsApp access keys", reason: "Your encrypted WhatsApp access keys. They are write-only: nobody, not even you or TutorDeck staff, can read them back, so they are never put in a file. Your own Meta account has the originals." },
+    { tbl: "wa_connections", title: "WhatsApp account ids", reason: "Your WhatsApp account ids and the key in your webhook address. They are kept in your own Meta account and are never put in a file." },
     { tbl: "centre_invoice_share", title: "Invoice share links", reason: "Invoice share links. Anyone holding one link can read that invoice, so the links are never put in a file." },
     { tbl: "org_notifications", title: "In-app notices", reason: "In-app notices addressed to individual users. They are not business records and name login accounts." },
     { tbl: "import_items", title: "Import bookkeeping", reason: "The import's own bookkeeping (which row each imported line created, and a fingerprint of it) so that an import can be undone. Every row it points to is in its own file; the batch summaries are in import_batches.csv." },
     { tbl: "statement_fingerprints", title: "Statement fingerprints", reason: "Scrambled fingerprints of bank-statement lines, kept only so the same statement line is never matched twice. They hold no readable data; the matches themselves are in statement_matches.csv." },
-    { tbl: "org_subscriptions", title: "Billing-provider record", reason: "TutorDeck's billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files." }
+    { tbl: "org_subscriptions", title: "Billing-provider record", reason: "TutorDeck's billing-provider record for the centre (Stripe customer and subscription ids). You can see these in your own Stripe account; the fee history is in the plan and monthly fee files." },
+    { tbl: "family_hint_dismissals", title: "Hidden family suggestions", reason: "Which \"possibly the same family\" suggestions staff chose to hide. A scrambled key only; nothing a person would read, and no business record." }
   ];
   var NEVER = [
     "Passwords, login tokens and anything from the login system.",

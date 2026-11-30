@@ -8,7 +8,7 @@
 
 **Paste it:** Supabase → the LIVE project → SQL editor → new query → paste the whole file → Run once. Wait for the result table. If an error appears, nothing was applied: copy the error and the nearest `### (5) MIGRATION n of 51` line to the orchestrator.
 
-**If the editor will not take 1.4 MB:** run the same file with psql from your computer, using the project's **Session pooler** connection string (Supabase → Connect). Put it in a shell variable, never in a file or chat:
+**If the editor will not take 1.8 MB:** run the same file with psql from your computer, using the project's **Session pooler** connection string (Supabase → Connect). Put it in a shell variable, never in a file or chat:
 ```bash
 LIVE='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'
 psql "$LIVE" -v ON_ERROR_STOP=1 -f docs/orchestrator/live-apply-pack.sql

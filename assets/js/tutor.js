@@ -5,7 +5,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
-  var TC = window.TutorCore, PC = window.TutorPayCore, payBy = {}, payMonth = [], rows = [], byId = {}, today = "", current = null, picked = null, opener = null, manyOrgs = false, chargeText = "";
+  var TC = window.TutorCore, TEC = window.TutorEditCore, PC = window.TutorPayCore, payBy = {}, payMonth = [], rows = [], byId = {}, today = "", current = null, picked = null, opener = null, manyOrgs = false, chargeText = "";
 
   function say(t, err) { var m = $("ts-msg"); m.textContent = t || ""; m.className = "msg" + (t ? (err ? " err" : " ok") : ""); }
 
@@ -65,7 +65,7 @@
       (l.subject || l.student_level ? '<div><span>Class</span><span>' + esc([l.student_level, l.subject].filter(Boolean).join(" · ")) + '</span></div>' : '') +
       (manyOrgs ? '<div><span>Centre</span><span>' + esc(l.org_name) + '</span></div>' : '') +
       (function () { var w = PC && PC.lessonPay(payBy[l.lesson_id]); return w ? '<div><span>Your pay</span><span>' + (w.pending ? 'Pending' : esc(w.text) + ' <small style="color:var(--muted)">estimate</small>') + '</span></div>' : ''; })() +
-      (l.parent_contact ? '<div><span>Parent</span><span><a href="tel:' + esc(String(l.parent_contact).replace(/[^\d+]/g, "")) + '">' + esc(l.parent_contact) + '</a></span></div>' : '') +
+      TEC.contactRow(l, esc) +
       (/^https:\/\/\S+$/.test(l.online_link || "") ? '<div><span>Online link</span><span><a href="' + esc(l.online_link) + '" target="_blank" rel="noopener noreferrer">Join the lesson</a></span></div>' : '') +
       (l.trial && !l.can_flag_trial ? '<div><span>Trial</span><span>This is a trial lesson</span></div>' : '') +
       (due ? '<div><span>Remarks due</span><span class="due' + (due.overdue ? ' late' : '') + '">' + esc(new Date(due.at).toLocaleString("en-SG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })) + (due.overdue ? " (overdue)" : "") + '</span></div>' : '') +
@@ -154,6 +154,11 @@
     var orgs = {}; rows.forEach(function (l) { byId[l.lesson_id] = l; orgs[l.org_id] = 1; });
     manyOrgs = Object.keys(orgs).length > 1;
     render();
+    // T24c.5: a tutor whose membership has ENDED (they left the centre) can still carry a remembered "tutor-only" menu for up to 12 hours: with no lessons at all,
+    // check again once; if they are no longer a centre tutor anywhere, send them to their own Home. A tutor with a quiet week is simply confirmed again.
+    if (!rows.length && TL.roleMode && TL.roleMode() === "tutor-only" && TL.store) {
+      try { TL.store.remove("role"); TL.detectRole().then(function (m) { if (m === "solo") location.replace("home"); }); } catch (e) {}
+    }
   }
 
   function init() {

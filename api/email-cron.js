@@ -4,10 +4,14 @@
 // screen says "N queued, sends over M days". On Vercel's Hobby plan a cron may run once a day; on Pro it can be set hourly (vercel.json) for a smoother stream.
 // Auth: Vercel sends "Authorization: Bearer $CRON_SECRET"; anything else is refused. Production only: the cron does not run on previews.
 // GET /api/email-cron?dry=1 → counts what it WOULD plan, sends nothing. Output has counts only.
+// T41: after the emails it also runs the WhatsApp job (api/_whatsapp-api.js cronRun) when WHATSAPP_SECRET_KEY is set. That is the only WhatsApp run on Hobby (once a day);
+// for timely lesson reminders point an hourly pinger at /api/whatsapp-cron (Authorization: Bearer $CRON_SECRET) or move to Vercel Pro and add it to "crons" (docs/orchestrator/WHATSAPP-CENTRE-SETUP.md).
 "use strict";
 const crypto = require("crypto");
 const L = require("./_gcal-lib");
 const R = require("./_email-run");
+const WA = require("./_whatsapp-api");      // T41: the WhatsApp job rides on this cron (Vercel Hobby allows two crons and both are taken); it does nothing for a centre that does not use WhatsApp
+const WK = require("./_whatsapp-lib");
 
 function authorised(req) {
   const secret = process.env.CRON_SECRET || "";
@@ -29,6 +33,8 @@ module.exports = async function (req, res) {
       try { out.reminders_planned += Number(await R.rpc("email_plan_reminders", { p_org: o.org_id, p_dry: dry })) || 0; } catch (e) { out.failed_centres++; }
     }
     if (!dry) out.send = await R.drain({ org: null, origin: R.linkOrigin(null), budgetMs: 45000, max: 250 });
+    // WhatsApp: plan reminders, refresh template status, send (counts only). Needs WHATSAPP_SECRET_KEY on this deploy; a failure here never fails the email job.
+    if (WK.keyConfigured()) { try { out.whatsapp = await WA.cronRun({ dry, origin: R.linkOrigin(null) }); } catch (e) { out.whatsapp = { error: "job_failed" }; } }
     console.log("email-cron", out.centres, out.reminders_planned, out.send ? out.send.sent : 0);
     return L.send(res, 200, out);
   } catch (e) {

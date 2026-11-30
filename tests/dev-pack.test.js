@@ -42,6 +42,26 @@ test("docs/orchestrator/dev-apply-pack-b10.sql is up to date, is DEV-only and ca
   assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b/i);
 });
 
+test("docs/orchestrator/dev-apply-pack-b12.sql is up to date, is DEV-only and carries the four migrations of bundle 12 verbatim, in chain order", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-b12.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-b12.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b12.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /POST-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  let at = -1;
+  for (const m of ["whatsapp", "tutor_edit_slots", "leave_centre", "family_tools"]) {
+    const body = fs.readFileSync(path.join(__dirname, "../db/migration_" + m + ".sql"), "utf8").trim();
+    const i = sql.indexOf(body);
+    assert.ok(i > at, m + " is in the pack verbatim, after the one before it");
+    at = i;
+  }
+  assert.doesNotMatch(sql, /\bdrop\s+table\b/i);
+  assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b12.md")), "the plain-words page exists");
+  for (const f of ["whatsapp", "tutor-edit-slots", "leave-centre", "family-tools"]) {
+    assert.ok(!fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-" + f + ".sql")), "the separate " + f + " pack is gone");
+  }
+});
+
 test("b9 pack: the can_start marker names centre_deposit_start_rule (where the text really lives)", () => {
   const fs = require("fs");
   const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-b9.sql"), "utf8");
