@@ -137,3 +137,12 @@ test("contactInfo: nothing without a number; the call link as before; WhatsApp o
   const email = E.contactInfo({ parent_contact: "mum@example.test", parent_contact_tap: true });
   assert.equal(email.wa, null); assert.equal(email.tel, null); assert.equal(email.text, "mum@example.test");
 });
+
+test("B13: the toast says WHICH lessons stay, and why", () => {
+  assert.equal(E.changeResult({ from: "2026-12-08", lessons_moved: 0, lessons_kept: 1, kept_list: [{ date: "2026-12-07", start: "16:00:00", why: "marked" }] }),
+    "Weekly slot changed from Tue 8 Dec. 1 lesson stays as it is: Mon 7 Dec 4:00 pm, already marked.");
+  assert.match(E.changeResult({ from: "2026-12-08", lessons_moved: 2, lessons_kept: 2, kept_list: [{ date: "2026-12-14", start: "16:00:00", why: "marked" }, { date: "2026-12-21", start: "09:30:00", why: "paid" }] }),
+    /2 lessons stay as they are: Mon 14 Dec 4:00 pm \(already marked\), Mon 21 Dec 9:30 am \(already paid\)\./);
+  assert.match(E.stopResult({ stopped: 1, stop_from: "2026-12-15", lessons_cancelled: 1, lessons_kept: 7, kept_list: [{ date: "2026-12-14", start: "12:00:00", why: "started" }] }), /7 lessons stay as they are: Mon 14 Dec 12:00 pm \(already started\) and 6 more\./);
+  assert.match(E.changeResult({ from: "2026-12-08", lessons_moved: 0, lessons_kept: 2 }), /2 lessons stay as they are \(marked, paid or already started\)\./, "an older answer without the list keeps the old wording");
+});

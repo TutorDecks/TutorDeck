@@ -234,6 +234,13 @@ test("templates: Meta's answer is written to the database for every message type
   assert.deepStrictEqual(rpcs("wa_template_upsert").map((c) => [c.body.p_kind, c.body.p_meta_name, c.body.p_language, c.body.p_status]), [["invoice", "td_invoice_issued", "en", "approved"], ["test", "td_test_message", "en", "pending"]]);
   const g = graphCalls()[0]; assert.strictEqual(g.m, "GET"); assert.match(g.u, /\/200000000000002\/message_templates\?.*name=td_invoice_issued/); assert.strictEqual(g.headers.Authorization, "Bearer " + TOKEN);
 });
+test("templates: in test mode nothing is asked of Meta and the answer says so (B13)", async () => {
+  reset(); testMode = true;
+  const r = await staff("templates");
+  assert.strictEqual(r.body.ok, true); assert.strictEqual(r.body.test_mode, true); assert.deepStrictEqual(r.body.statuses, {});
+  assert.strictEqual(graphCalls().length, 0, "no call to Meta in test mode"); assert.strictEqual(rpcs("wa_template_upsert").length, 0);
+  testMode = false;
+});
 test("templates: a rejected template says why; a template not in the account is 'missing'; a refused token leaves it unchecked; no token = a clear error", async () => {
   reset(); graph = () => ({ status: 200, body: { data: [{ name: "td_invoice_issued", language: "en", status: "REJECTED", rejected_reason: "INCORRECT_CATEGORY" }] } });
   let r = await staff("templates"); assert.deepStrictEqual(r.body.statuses.invoice, { status: "rejected", detail: "incorrect category" }); assert.strictEqual(r.body.statuses.test.status, "missing");

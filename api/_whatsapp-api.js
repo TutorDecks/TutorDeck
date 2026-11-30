@@ -65,6 +65,8 @@ async function staff(req, res, action) {
       return L.send(res, 200, Object.assign({ ok: true, queue: after.ok ? after.data : st.data }, out));
     }
     if (action === "templates") {
+      // test mode (or a test site) never talks to Meta: say so plainly instead of pretending a check happened
+      if (!!(await R.rpc("wa_test_mode", { p_org: org })) || A.forcedFake(env)) return L.send(res, 200, { ok: true, test_mode: true, statuses: {} });
       const r = await R.checkTemplates(org, { withTest: true, env });
       if (!r.ok) return L.send(res, 200, { ok: false, error: r.error });
       return L.send(res, 200, { ok: true, statuses: r.statuses });

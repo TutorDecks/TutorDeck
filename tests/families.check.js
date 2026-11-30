@@ -14,13 +14,13 @@ const M = (o, role, permissions) => ({ org_id: o.id, user_id: "u1", role, status
 function override(cfg) {
   var TODAY = new Date().toISOString().slice(0, 10), n = 100;
   var F = [
-    { id: "hA", name: "Lim Family", students: [{ id: "a1", name: "Ann Lim" }, { id: "a2", name: "Alan Lim" }], g: [{ id: "g1", name: "Mrs Lim", phone: "9123 4567", billing_contact: true }], credit: 2000, dep: 0, open: 1, drafts: 1, merged: null },
+    { id: "hA", name: "Lim Family", students: [{ id: "a1", name: "Ann Lim" }, { id: "a2", name: "Alan Lim" }], g: [{ id: "g1", name: "Mrs Lim", phone: "9123 4567", billing_contact: true }], credit: 2000, reserved: 500, dep: 0, open: 1, drafts: 1, merged: null },
     { id: "hB", name: "Tan Family", students: [{ id: "b1", name: "Ben Tan" }], g: [{ id: "g2", name: "Mr Tan", phone: "+65 9123 4567", billing_contact: true }], credit: 3000, dep: 12000, open: 0, drafts: 0, merged: null },
     { id: "hC", name: "Ong Family", students: [{ id: "c1", name: "Cara Ong" }], g: [{ id: "g3", name: "Mr Ong", phone: "8888 1111", billing_contact: false }], credit: 0, dep: 0, open: 0, drafts: 0, merged: null }
   ], EV = [], HINTS = [{ key: "k1", phone_end: "567", ids: ["hA", "hB"] }], DISMISSED = [];
   window.__calls = [];
   var live = () => F.filter((f) => !f.merged && f.students.length), byId = (id) => F.filter((f) => f.id === id)[0];
-  var fam = (f) => ({ id: f.id, name: f.name, students: f.students.map((s) => Object.assign({ ended: false }, s)), guardians: f.g.length, billing_contacts: f.g.filter((g) => g.billing_contact).length, open_invoices: f.open, lesson_drafts: f.drafts, credit_cents: f.credit, deposits_held_cents: f.dep, merged_into: f.merged });
+  var fam = (f) => ({ id: f.id, name: f.name, students: f.students.map((s) => Object.assign({ ended: false }, s)), guardians: f.g.length, billing_contacts: f.g.filter((g) => g.billing_contact).length, open_invoices: f.open, lesson_drafts: f.drafts, credit_cents: f.credit, credit_reserved_cents: f.reserved || 0, credit_free_cents: f.credit - (f.reserved || 0), deposits_held_cents: f.dep, merged_into: f.merged });
   var hints = () => HINTS.filter((h) => DISMISSED.indexOf(h.key) < 0 && h.ids.every((i) => !byId(i).merged && byId(i).students.length));
   var stuRow = (s, f) => ({ id: s.id, name: s.name, level: "Sec 2", end_date: null, ended: false, trial: false, household_id: f.id, household_name: f.name, guardian_name: (f.g[0] || {}).name, guardian_phone: (f.g[0] || {}).phone, guardians: f.g.length });
   function ev(kind, a, b, extra) { var e = Object.assign({ id: "ev" + (++n), kind: kind, at: TODAY + "T10:00:00Z", household_id: a, other_household_id: b, reason: null, students: 0, guardians: 0, cents: null, undone: false, can_undo: kind === "merge" }, extra); EV.push(e); return e; }
@@ -40,13 +40,13 @@ function override(cfg) {
       if (cfg.error) return res(null, cfg.error);
       if (nm === "family_hints") return res({ today: TODAY, hints: hints().map((h) => ({ key: h.key, phone_end: h.phone_end, families: h.ids.map((i) => ({ id: i, name: byId(i).name, students: byId(i).students.map((s) => s.name) })) })) });
       if (nm === "family_dismiss_hint") { DISMISSED.push(a.p_key); return res({ dismissed: true }); }
-      if (nm === "family_list") { var q = (a.p_q || "").toLowerCase(), hs = hints(), m = live().filter((f) => !q || (f.name + f.students.map((s) => s.name).join(" ") + f.g.map((g) => g.name + g.phone).join(" ")).toLowerCase().includes(q));
-        return res({ org_id: "c1", today: TODAY, page: 1, size: a.p_size, total: m.length, hints: hs.length, rows: m.map((f) => ({ id: f.id, name: f.name, students: f.students, guardian_name: (f.g[0] || {}).name, guardian_phone: (f.g[0] || {}).phone, guardians: f.g.length, possibly_same: hs.some((h) => h.ids.indexOf(f.id) >= 0) })) }); }
+      if (nm === "family_list") { var q = (a.p_q || "").toLowerCase(), hs = hints(), m = F.filter((f) => f.merged || f.students.length).filter((f) => !q || (f.name + f.students.map((s) => s.name).join(" ") + f.g.map((g) => g.name + g.phone).join(" ")).toLowerCase().includes(q));
+        return res({ org_id: "c1", today: TODAY, page: 1, size: a.p_size, total: m.length, hints: hs.length, rows: m.map((f) => ({ id: f.id, name: f.name, students: f.students, guardian_name: (f.g[0] || {}).name, guardian_phone: (f.g[0] || {}).phone, guardians: f.g.length, possibly_same: hs.some((h) => h.ids.indexOf(f.id) >= 0), merged_into: f.merged, merged_into_name: f.merged ? byId(f.merged).name : null })) }); }
       if (nm === "family_get") { var f1 = byId(a.p_household); if (!f1) return res(null, "NOT_FOUND");
         return res({ today: TODAY, family: fam(f1), guardians: f1.g, absorbed: F.filter((x) => x.merged === f1.id).map((x) => ({ id: x.id, name: x.name })), hint: hints().some((h) => h.ids.indexOf(f1.id) >= 0),
           history: EV.filter((e) => e.household_id === f1.id || e.other_household_id === f1.id).slice().reverse() }); }
       if (nm === "family_merge_preview") { var k = byId(a.p_keep), ab = byId(a.p_absorb), ck = fam(k), ca = fam(ab);
-        return res({ today: TODAY, keep: ck, absorb: ca, blocker: null, will_move: { students: ca.students.length, guardians: ca.guardians, billing_contacts: ca.billing_contacts, credit_cents: ca.credit_cents, deposits_held_cents: ca.deposits_held_cents, open_invoices: ca.open_invoices },
+        return res({ today: TODAY, keep: ck, absorb: ca, blocker: null, will_move: { students: ca.students.length, guardians: ca.guardians, billing_contacts: ca.billing_contacts, billing_contact_names: byId(a.p_absorb).g.filter((g) => g.billing_contact).map((g) => g.name), keep_billing_contact_names: byId(a.p_keep).g.filter((g) => g.billing_contact).map((g) => g.name), credit_cents: ca.credit_cents, deposits_held_cents: ca.deposits_held_cents, open_invoices: ca.open_invoices },
           after: { students: ck.students.length + ca.students.length, credit_cents: ck.credit_cents + ca.credit_cents, deposits_held_cents: ck.deposits_held_cents + ca.deposits_held_cents, billing_contacts: 2 }, impacts: { drafts_to_void: k.drafts + ab.drafts } }); }
       if (nm === "family_merge") { if (!a.p_reason || !a.p_reason.trim()) return res(null, "REASON_REQUIRED: say why"); var kk = byId(a.p_keep), aa = byId(a.p_absorb);
         var e = ev("merge", kk.id, aa.id, { reason: a.p_reason, students: aa.students.length, guardians: aa.g.length, cents: aa.credit, moved: aa.students.slice(), movedg: aa.g.slice() });
@@ -98,7 +98,7 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     await page.goto(BASE + "centre-students?id=c1"); await page.waitForSelector(".cs-row");
     ok(/Families/.test(await page.locator("#cs-families").innerText()), tag + "the page has a Families button");
     await page.waitForFunction(() => !document.getElementById("cs-fam-n").hidden);
-    ok((await page.locator("#cs-fam-n").innerText()) === "1", tag + "it shows one possible match");
+    ok((await page.locator("#cs-fam-n").innerText()) === "1 possible match", tag + "(B13) the badge says what it counts: \"1 possible match\", not just a number");
     // ---- the Families view, hints
     await page.click("#cs-families"); await page.waitForSelector("#fm-sheet.on .cs-row");
     ok(await page.locator("#fm-list .cs-row").count() === 3, tag + "three families listed");
@@ -114,6 +114,7 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     ok(/Merge .* into Lim Family\?/.test(await page.locator("#fm-dt").innerText()), tag + "the bigger family (Lim, two students) is suggested to survive");
     const dtxt = await page.locator("#fm-db").innerText();
     ok(/1 student \(Ben Tan\) moves to Lim Family/.test(dtxt) && /S\$30\.00 is added to S\$20\.00, giving S\$50\.00/.test(dtxt) && /Deposits held S\$120\.00/.test(dtxt) && /draft invoice/.test(dtxt), tag + "the confirmation lists students, credit, deposits and drafts");
+    ok(/Billing contact Mr Tan keeps the billing flag and sits next to Mrs Lim/.test(dtxt), tag + "(B13) the confirmation names the billing contacts that move");
     if (SC) await page.screenshot({ path: path.join(SC, "merge-confirm-" + mode + ".png") });
     await page.click("#fm-dok"); ok(/Say why/.test(await page.locator("#fm-dm").innerText()), tag + "a merge without a reason is refused before the call");
     ok((await calls(page, "family_merge")).length === 0, tag + "no merge call was made");
@@ -124,6 +125,11 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     const ft = await body(page);
     ok(/Ben Tan/.test(ft) && /S\$50\.00/.test(ft) && /S\$120\.00/.test(ft) && /Families merged/.test(ft) && /Same household, entered twice/.test(ft), tag + "the merged family shows Ben, the summed credit, the deposit and the history with the reason");
     ok(await page.locator("[data-undo]").count() === 1, tag + "the merge can be split back");
+    ok(/Family credit\s*S\$50\.00 \(S\$45\.00 free: S\$5\.00 reserved by an approved refund\)/.test(ft.replace(/\s+/g, " ")) || /S\$50\.00 \(S\$45\.00 free: S\$5\.00 reserved by an approved refund\)/.test(ft), tag + "(B13) the card says how much of the credit is free and why the rest is not");
+    await page.click("#fm-back"); await page.waitForFunction(() => /Merged into Lim Family/.test(document.querySelector("#fm-list").innerText));
+    ok(/Tan Family[\s\S]*Merged into Lim Family · read only/.test(await page.locator("#fm-list").innerText()), tag + "(B13) the family merged away is listed as \"Merged into Lim Family\" (read only)");
+    await page.click("#fm-list .fm-merged"); await page.waitForFunction(() => /Includes Tan Family/.test(document.querySelector("#fm-body").textContent));
+    ok(true, tag + "(B13) tapping it opens the family it joined");
     if (SC) await page.screenshot({ path: path.join(SC, "family-" + mode + ".png") });
     // ---- split back
     await page.click("[data-undo]"); await page.waitForSelector("#fm-dlg.on");

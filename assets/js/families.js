@@ -95,6 +95,9 @@
   function famRow(f) {
     var sub = (f.students || []).map(function (s) { return s.name; }).join(", ");
     var contact = [f.guardian_name, f.guardian_phone].filter(Boolean).join(" · ");
+    if (f.merged_into) return '<button type="button" class="cs-row fm-merged" data-fam="' + esc(f.merged_into) + '" aria-label="' + esc(f.name + ". " + FC.mergedNote(f) + ". Open the family it joined") + '"><span class="cs-av" aria-hidden="true">' + esc(window.CentreStudentsCore ? CentreStudentsCore.initials(f.name) : "F") + '</span>' +
+      '<span class="cs-main"><span class="cs-name">' + esc(f.name) + '</span><span class="cs-sub">' + esc(FC.mergedNote(f)) + ' · read only</span></span><span class="cs-tags"><span class="cs-chip">Merged</span></span>' +
+      '<svg class="cs-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>';
     return '<button type="button" class="cs-row" data-fam="' + esc(f.id) + '"><span class="cs-av" aria-hidden="true">' + esc(window.CentreStudentsCore ? CentreStudentsCore.initials(f.name) : "F") + '</span>' +
       '<span class="cs-main"><span class="cs-name">' + esc(f.name) + '</span><span class="cs-sub">' + esc(sub || "No students") + (contact ? " · " + esc(contact) : "") + '</span></span>' +
       '<span class="cs-tags">' + (f.possibly_same ? '<span class="cs-chip">Possibly the same</span>' : '') + '</span>' +
@@ -137,7 +140,7 @@
         (c.billing_contact ? '<span class="rel fm-bill">Billing contact</span>' : '') + (c.phone ? '<span class="line">' + esc(c.phone) + '</span>' : '') + (c.email ? '<span class="line">' + esc(c.email) + '</span>' : '') + '</div>';
     }).join("") : '<p class="cs-note">No contact yet.</p>');
     h += '<div class="cs-h">Money held for this family</div><div class="cs-facts">' +
-      '<div><span>Family credit</span><span>' + esc(FC.money(f.credit_cents)) + '</span></div>' +
+      '<div><span>Family credit</span><span>' + esc(FC.creditLine(f)) + '</span></div>' +
       '<div><span>Deposits held</span><span>' + esc(FC.money(f.deposits_held_cents)) + '</span></div>' +
       '<div><span>Unpaid invoices</span><span>' + f.open_invoices + '</span></div>' +
       (f.lesson_drafts ? '<div><span>Draft invoices</span><span>' + f.lesson_drafts + '</span></div>' : '') + '</div>';

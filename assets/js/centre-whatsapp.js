@@ -62,8 +62,8 @@
       if (!s.test_mode && (!s.ready_to_send)) h += '<p class="cm-note err">Not connected yet: messages are held until the phone number id, the business account id and the access token are saved below.</p>';
       if (s.plan_now && (s.plan_now.lessons || s.plan_now.overdue)) h += '<p class="cm-note">Next run: ' + [s.plan_now.lessons ? W.plural(s.plan_now.lessons, "lesson reminder") : "", s.plan_now.overdue ? W.plural(s.plan_now.overdue, "overdue reminder") : ""].filter(Boolean).join(" and ") + '.</p>';
       h += '<div class="cm-acts">';
-      if (s.queued > 0) h += '<button type="button" class="btn btn-primary" id="cw-now">Send now</button>';
-      if (s.invoice_mode === "staff_send") h += '<button type="button" class="btn' + (s.queued > 0 ? "" : " btn-primary") + '" id="cw-all">Queue all unsent invoices</button>';
+      h += '<button type="button" class="btn btn-primary" id="cw-now">Send now</button>';      // always: it plans the lesson / overdue reminders that are due first, then sends what is queued
+      if (s.invoice_mode === "staff_send") h += '<button type="button" class="btn" id="cw-all">Queue all unsent invoices</button>';
       h += '</div>';
       if (!s.share_link) h += '<p class="cm-note err">The shareable invoice link is switched off, so invoice messages can’t be sent.</p>';
       if (s.failed_24h) h += '<p class="cm-note warn">' + W.plural(s.failed_24h, "message") + ' failed in the last day (see the send log below).</p>';
@@ -93,15 +93,16 @@
     var owner = isOwner(), hook = conn.hook_key ? origin() + "/api/whatsapp-webhook?c=" + conn.hook_key : "";
     var h = '<section class="cm-sec"><h2 class="cm-h">Your WhatsApp account</h2><div class="card cm-block">';
     h += '<p class="cm-note">Messages are sent from <b>your own</b> WhatsApp Business number, through your own Meta account. You pay Meta directly for the conversations; TutorDeck never holds your account or its money. Your access keys are encrypted and can never be read back, by you or by us.</p>';
-    if (conn.connected) h += '<p class="cm-note">Phone number id <b>' + esc(conn.phone_number_id) + '</b> · Business account id <b>' + esc(conn.business_account_id) + '</b></p>';
+    if (!owner) h += '<p class="cm-note">' + (conn.connected ? 'WhatsApp is connected. ' : 'WhatsApp is not connected yet. ') + 'Only the centre owner can see or change the WhatsApp connection.</p>';
+    else if (conn.connected) h += '<p class="cm-note">Phone number id <b>' + esc(conn.phone_number_id) + '</b> · Business account id <b>' + esc(conn.business_account_id) + '</b></p>';
     if (owner) {
       h += '<div class="st-two"><div><label class="st-lab" for="cw-pid">Phone number id</label><input id="cw-pid" type="text" inputmode="numeric" autocomplete="off" value="' + esc(conn.phone_number_id || "") + '"></div>' +
         '<div><label class="st-lab" for="cw-wid">WhatsApp business account id</label><input id="cw-wid" type="text" inputmode="numeric" autocomplete="off" value="' + esc(conn.business_account_id || "") + '"></div></div>' +
         '<div class="cm-acts"><button type="button" class="btn btn-primary" id="cw-ids">Save the two ids</button></div>' +
         '<p class="cm-note">Both are in Meta: developers.facebook.com > your app > WhatsApp > API setup.</p>';
-    } else if (!conn.connected) h += '<p class="cm-note">Only the centre owner can connect the account.</p>';
-    h += secretRow("access_token") + secretRow("app_secret") + secretRow("verify_token");
-    if (hook) {
+    }
+    if (owner) h += secretRow("access_token") + secretRow("app_secret") + secretRow("verify_token");
+    if (owner && hook) {
       h += '<div class="cw-sec"><div class="cw-sec-t"><b>Webhook address for Meta</b> ' + (conn.ready_for_replies ? '<span class="cm-chip ok">Ready</span>' : '<span class="cm-chip warn">Needs the app secret and verify token</span>') + '</div>' +
         '<p class="cm-note">In Meta: WhatsApp > Configuration > Webhook > Edit. Callback URL = the address below; Verify token = the one you saved here. Then subscribe to <b>messages</b>. This is how a parent’s STOP reply switches their messages off and how delivery reports reach us.</p>' +
         '<input type="text" readonly class="cw-in" id="cw-hook" value="' + esc(hook) + '" aria-label="Webhook address"><div class="cm-acts"><button type="button" class="btn" id="cw-copy">Copy the address</button></div></div>';
@@ -112,7 +113,7 @@
         '<label class="st-lab" for="cw-to">Your WhatsApp number (with +65)</label><input id="cw-to" type="tel" inputmode="tel" autocomplete="off" placeholder="+65 9123 4567">' +
         '<div class="cm-acts"><button type="button" class="btn btn-primary" id="cw-test">Send the test message</button></div><div class="cm-msg' + (testNote ? (testNote.ok ? " ok" : " err") : "") + '" id="cw-test-msg" role="status" aria-live="polite">' + esc(testNote ? testNote.t : "") + '</div></div>';
     }
-    h += '<details class="cw-guide"><summary>How do I connect? (step by step)</summary>' + guideHtml() + '</details>';
+    if (owner) h += '<details class="cw-guide"><summary>How do I connect? (step by step)</summary>' + guideHtml() + '</details>';
     $("cw-conn").innerHTML = h + '</div></section>';
   }
   function guideHtml() {
@@ -193,7 +194,8 @@
     var r = await api("templates");
     busy = false; b.disabled = false;
     if (!r.ok || !r.data || r.data.ok === false) return say(r.data && r.data.error === "no_token" ? "Save the access token first." : r.data && r.data.error === "no_connection" ? "Save the phone number id and business account id first." : "Couldn’t reach Meta just now.", true);
-    await load("Checked with Meta."); toast("Templates checked");
+    var tw = W.templateCheckWords(r.data);
+    await load(tw.text); if (tw.ok) toast("Templates checked");
   }
 
   // ---------------------------------------------------------------- consent
@@ -245,7 +247,7 @@
     var h = '<section class="cm-sec"><h2 class="cm-h">Messages <span class="cm-n">' + rows.length + '</span></h2><div class="cm-filters" role="group" aria-label="Show">' + QF.map(function (f) { return '<button type="button" class="cm-f" data-f="' + f[0] + '" aria-pressed="' + (qFilter === f[0]) + '">' + f[1] + '</button>'; }).join("") + '</div>';
     if (!rows.length) h += '<div class="card cm-block"><p class="cm-note">' + (qFilter === "waiting" ? "Nothing is waiting to be sent." : "Nothing here yet.") + '</p></div>';
     else h += '<div class="card cm-list">' + rows.map(function (q) {
-      var sub = [q.to_masked && q.to_masked !== "***" ? q.to_masked : "", q.reason ? W.reasonText(q.reason) : "", q.automatic ? "automatic" : (q.by ? "sent by " + q.by : ""), when(q.requested_at)].filter(Boolean).join(" · ");
+      var sub = [q.to_masked && q.to_masked !== "***" ? q.to_masked : "", q.reason ? W.reasonText(q.reason) : "", q.automatic ? "automatic" : (q.by ? (q.status === "sent" ? "sent by " : "queued by ") + q.by : ""), when(q.requested_at)].filter(Boolean).join(" · ");
       return '<div class="cm-row' + (q.status === "held" ? " held" : "") + '"><span class="cm-main"><span class="cm-name">' + esc(kindLine(q)) + (q.invoice_number ? ' · <span class="cm-no">' + esc(q.invoice_number) + '</span>' : '') + (q.family ? " · " + esc(q.family) : "") +
         '</span><span class="cm-sub' + (q.status === "failed" ? " warn" : "") + '">' + esc(sub) + '</span></span>' + chip(q.status) + ((q.status === "queued" || q.status === "held") ? '<button type="button" class="btn cm-act" data-cancel="' + esc(q.id) + '" aria-label="Cancel this message">Cancel</button>' : '') + '</div>';
     }).join("") + '</div>';
@@ -256,7 +258,7 @@
     if (!log.length) h += '<div class="card cm-block"><p class="cm-note">Nothing has been sent yet. Every message is written here: what, when, the number (hidden but for its country code and last three digits), and what happened.</p></div>';
     else h += '<div class="card cm-list">' + log.map(function (l) {
       var tone = l.result === "sent" || l.result === "delivered" || l.result === "read" ? "ok" : (l.result === "failed" || l.result === "failed_delivery") ? "bad" : (l.result === "retry" || l.result === "skipped" || l.result === "cancelled" || l.result === "held" || l.result === "stopped") ? "warn" : "";
-      var sub = [l.to_masked && l.to_masked !== "***" ? l.to_masked : "", l.detail ? W.reasonText(l.detail) : "", l.attempt > 1 ? "try " + l.attempt : "", l.automatic ? "automatic" : (l.by || ""), when(l.at)].filter(Boolean).join(" · ");
+      var sub = [l.to_masked && l.to_masked !== "***" ? l.to_masked : "", l.detail ? W.reasonText(l.detail) : "", l.result === "test_sent" ? (l.message_id ? "test message " + l.message_id : "test message") : "", l.attempt > 1 ? "try " + l.attempt : "", l.automatic ? "automatic" : (l.by || ""), when(l.at)].filter(Boolean).join(" · ");
       return '<div class="cm-row cm-static"><span class="cm-main"><span class="cm-name">' + esc(W.KIND_TEXT[String(l.template || l.kind).split(":")[0]] || l.kind) + (String(l.template || "").indexOf(":custom") > -1 ? ' <span class="cm-tag">own template</span>' : '') +
         (l.invoice_number ? ' · <span class="cm-no">' + esc(l.invoice_number) + '</span>' : '') + '</span><span class="cm-sub">' + esc(sub) + '</span></span><span class="cm-chip ' + tone + '">' + esc(W.RESULT_TEXT[l.result] || l.result) + '</span></div>';
     }).join("") + '</div>';

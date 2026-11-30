@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Schedule · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=368">
+<link rel="stylesheet" href="assets/css/app.css?v=369">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   /* ---- lesson detail sheet (same component as Exams / Ledger) ---- */
@@ -53,6 +53,7 @@
   .tt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
   .tt-name{font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tt-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tt-sub.tt-why{white-space:normal;overflow:visible;margin-top:2px}
   .tt-chip{flex:none;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
   .tt-chip.ok{background:rgba(15,118,110,.12);color:var(--teal)}
   .tt-chip.warn{background:rgba(180,83,9,.10);color:#9A4A07}   /* the house amber, a shade darker so the small badge text passes AA contrast on its tint */
@@ -200,7 +201,7 @@
   @media(min-width:821px){ .sc-cal .sc-strip{display:none} }
   @media(max-width:820px){ .sc-chead{display:none} .sc-hr{font-size:11px} }
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=368">
+<link rel="stylesheet" href="assets/css/dark.css?v=369">
 </head>
 <body>
 <div id="view" data-page="tutor-schedule">
@@ -246,16 +247,16 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=368"></script>
-<script src="assets/js/supabase.js?v=368"></script>
-<script src="assets/js/menus.js?v=368"></script>
-<script src="assets/js/org-current.js?v=368"></script>
-<script src="assets/js/org-scope.js?v=368"></script>
-<script src="assets/js/app.js?v=368"></script>
-<script src="assets/js/tutor-core.js?v=368"></script>
-<script src="assets/js/tutor-edit-core.js?v=368"></script>
-<script src="assets/js/tutor-calendar-core.js?v=368"></script>
-<script src="assets/js/tutor-requests-core.js?v=368"></script>
-<script src="assets/js/tutor-schedule.js?v=368"></script>
+<script src="assets/js/config.js?v=369"></script>
+<script src="assets/js/supabase.js?v=369"></script>
+<script src="assets/js/menus.js?v=369"></script>
+<script src="assets/js/org-current.js?v=369"></script>
+<script src="assets/js/org-scope.js?v=369"></script>
+<script src="assets/js/app.js?v=369"></script>
+<script src="assets/js/tutor-core.js?v=369"></script>
+<script src="assets/js/tutor-edit-core.js?v=369"></script>
+<script src="assets/js/tutor-calendar-core.js?v=369"></script>
+<script src="assets/js/tutor-requests-core.js?v=369"></script>
+<script src="assets/js/tutor-schedule.js?v=369"></script>
 </body>
 </html>

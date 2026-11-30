@@ -98,3 +98,20 @@ test("every database refusal has plain words", () => {
   assert.strictEqual(FC.isMissing({ message: "Could not find the function public.family_list" }), true);
   assert.strictEqual(FC.isMissing({ message: "NOT_FOUND" }), false);
 });
+
+test("B13: the merge confirmation names the billing contacts that move", () => {
+  const p = { ...preview, will_move: { ...preview.will_move, billing_contact_names: ["Mr Chee"], keep_billing_contact_names: ["Mrs Aw"] } };
+  const l = FC.mergeLines(p).find((x) => x.k === "billing");
+  assert.ok(l, "a billing line");
+  assert.match(l.text, /Billing contact Mr Chee keeps the billing flag and sits next to Mrs Aw, who is already a billing contact of Lim Family/);
+  assert.ok(!FC.mergeLines(preview).some((x) => x.k === "billing"), "nothing named = no line (older answers)");
+  assert.match(FC.mergeLines({ ...preview, will_move: { ...preview.will_move, billing_contact_names: ["A", "B"], keep_billing_contact_names: [] } }).find((x) => x.k === "billing").text, /Billing contacts A, B keep the billing flag in Lim Family/);
+});
+test("B13: the card says how much family credit is free, the badge says what it counts, a merged family says where it went", () => {
+  assert.strictEqual(FC.creditLine({ credit_cents: 4000, credit_reserved_cents: 4000, credit_free_cents: 0 }), "S$40.00 (S$0.00 free: S$40.00 reserved by an approved refund)");
+  assert.strictEqual(FC.creditLine({ credit_cents: 4000, credit_reserved_cents: 1500, credit_free_cents: 2500 }), "S$40.00 (S$25.00 free: S$15.00 reserved by an approved refund)");
+  assert.strictEqual(FC.creditLine({ credit_cents: 4000, credit_reserved_cents: 0, credit_free_cents: 4000 }), "S$40.00");
+  assert.strictEqual(FC.creditLine({ credit_cents: 0 }), "S$0.00");
+  assert.strictEqual(FC.hintBadge(0), ""); assert.strictEqual(FC.hintBadge(1), "1 possible match"); assert.strictEqual(FC.hintBadge(3), "3 possible matches");
+  assert.strictEqual(FC.mergedNote({ merged_into: "x", merged_into_name: "Mohan Family" }), "Merged into Mohan Family"); assert.strictEqual(FC.mergedNote({ merged_into: null }), "");
+});
