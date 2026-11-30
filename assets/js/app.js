@@ -1114,17 +1114,20 @@ window.TL = (function () {
   function titleCase(s) {
     return String(s || "").toLowerCase().replace(/\b([a-z])/g, function (m, c) { return c.toUpperCase(); });
   }
+  var POSTAL_DOWN = "Address lookup isn't working right now. Type the address instead.";
   async function postalLookup(code) {
     code = String(code || "").replace(/\D/g, "");
     if (code.length !== 6) return { error: "Enter a 6-digit postal code." };
     try {
-      var r = await fetch("https://www.onemap.gov.sg/api/common/elastic/search?searchVal=" +
-        code + "&returnGeom=N&getAddrDetails=Y&pageNum=1");
-      var d = await r.json();
-      var res = (d.results || [])[0];
-      if (!res || !res.ADDRESS || res.ADDRESS.indexOf("NIL") > -1) return { error: "No address found for " + code + "." };
-      return { address: titleCase(res.ADDRESS) };
-    } catch (e) { return { error: "Couldn't reach the address lookup." }; }
+      var s = window.sb && await window.sb.auth.getSession(), jwt = s && s.data && s.data.session && s.data.session.access_token;
+      if (!jwt) return { error: POSTAL_DOWN };
+      var r = await fetch("/api/postal?code=" + code, { headers: { Authorization: "Bearer " + jwt } });
+      var d = await r.json().catch(function () { return {}; });
+      if (r.ok && d && d.address) return { address: d.address };
+      if (r.status === 404) return { error: "No address found for " + code + "." };
+      if (r.status === 429) return { error: "Too many lookups just now. Try again in a minute, or type the address." };
+      return { error: POSTAL_DOWN };
+    } catch (e) { return { error: POSTAL_DOWN }; }
   }
 
   // Wire the in-field search icon: find the 6-digit postal code typed into the location bar
