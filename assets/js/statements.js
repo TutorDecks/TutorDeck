@@ -209,7 +209,7 @@
         var n = lineSheetNote(l, ids); if (n) h += '<p class="cm-note">' + esc(n) + '</p>';
       }
       if (cur.choosing) {
-        h += '<div class="cm-g"><div class="cm-gh">Choose the invoice(s) this pays</div><input class="cm-search" id="st-q" type="search" placeholder="Search by family or number" aria-label="Search open invoices" autocomplete="off">' +
+        h += '<div class="cm-g"><div class="cm-gh">' + esc(SC.pickTitle(l, data.open_invoices)) + '</div><input class="cm-search" id="st-q" type="search" placeholder="Search by family or number" aria-label="Search open invoices" autocomplete="off">' +
           '<div id="st-pick">' + pickHtml("") + '</div></div>';
         var n2 = lineSheetNote(l, cur.pick); h += '<p class="cm-note" id="st-pn">' + esc(n2) + '</p>';
       }

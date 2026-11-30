@@ -40,7 +40,7 @@
   function reqCard(r, today, canDecide) {
     var st = RC.status(r, true), nowTxt = RC.now(r), pending = r.status === "pending";
     return '<div class="card ch-req" data-req="' + esc(r.request_id) + '"><div class="ch-req-top"><span class="ch-req-t">' + esc(RC.headline(r, true)) + '</span><span class="ch-chip ' + (pending ? "" : "quiet") + '">' + esc(st.text) + '</span></div>' +
-      '<div class="ch-req-d">' + esc(RC.ask(r)) + '</div>' + (nowTxt ? '<div class="ch-req-d">' + esc(nowTxt) + '</div>' : '') +
+      (nowTxt ? '<div class="ch-req-d">' + esc(nowTxt) + '</div>' : '') + '<div class="ch-req-d">' + esc(RC.ask(r)) + '</div>' +   // B14-FIX: "Now every Friday 4:00 pm" first, then what is asked
       (r.reason ? '<div class="ch-req-d">“' + esc(r.reason) + '”</div>' : '') +
       '<div class="ch-req-d ch-req-m">' + esc(RC.asked(r, today) + (pending ? " · " + RC.expires(r, today) : "")) + '</div>' +
       (pending && canDecide ? '<div class="ch-req-a"><button type="button" class="btn btn-primary" data-approve="' + esc(r.request_id) + '">Approve</button><button type="button" class="btn" data-decline="' + esc(r.request_id) + '">Decline</button></div>'

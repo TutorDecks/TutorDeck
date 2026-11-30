@@ -157,3 +157,10 @@ test("B10-FIX F7: the Deposits 'not allowed' card never asks for a permission th
   assert.doesNotMatch(T({ issue_invoices: true, record_payments: false, view_revenue: false, deposit_refund_start: false }), /Issue invoices/);
   assert.doesNotMatch(T({ issue_invoices: false, record_payments: true, view_revenue: false }), /Record payments/);
 });
+
+test("B14-FIX F5: a discarded draft names the student's CURRENT family and says it will be raised under it (the old family only as a note)", () => {
+  const r = { household_name: "Aw Family", was_household_name: "Dee Family", state: "discarded" };
+  assert.equal(CD.rowSub(r), "Aw Family · Draft discarded · raised again in the next Invoice run, under Aw Family (was Dee Family)");
+  assert.equal(CD.rowSub({ household_name: "Aw Family", state: "discarded" }), "Aw Family · Draft discarded · raised again in the next Invoice run", "no move: the old wording");
+  assert.equal(CD.rowSub({ household_name: "Aw Family", was_household_name: null, state: "discarded" }), "Aw Family · Draft discarded · raised again in the next Invoice run");
+});

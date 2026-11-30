@@ -193,6 +193,7 @@ const settle = (page) => page.waitForFunction(() => !document.querySelector(".ow
     ok(await page.locator("#st-rem").count() === 0, tag + "a stub has no payer, so no 'remember' box");
     await page.click("#st-other"); await page.waitForSelector("#st-pick [data-inv]");
     ok(await page.locator("#st-conf").isDisabled(), tag + "nothing chosen: Confirm is off");
+    ok(/Choose the invoice\(s\) this pays/i.test(await text2(page, "#cm-sb")) && !/Which family paid\?/i.test(await text2(page, "#cm-sb")), tag + "(B14) S$30.00 fits one family's invoice only: the title is 'Choose the invoice(s) this pays'");
     await page.fill("#st-q", "lim"); await page.waitForFunction(() => document.querySelectorAll("#st-pick [data-inv]").length === 1);
     ok(/INV-2/.test(await text2(page, "#st-pick")), tag + "the search narrows the open invoices to the Lim family's INV-2 (INV-1 is paid)");
     await page.check('#st-pick [data-inv]'); await page.waitForFunction(() => /short: the invoice stays part-paid/.test(document.querySelector("#st-pn").textContent));
@@ -227,6 +228,10 @@ const settle = (page) => page.waitForFunction(() => !document.querySelector(".ow
     await page.fill("#st-sname", "Bank X export"); await page.click("#st-go"); await page.waitForFunction(() => /Imported/.test(document.querySelector("#st-sum").textContent));
     await page.locator("#st-main [data-r]", { hasText: "PAYNOW fees" }).click(); await page.waitForSelector("#st-conf");
     ok(await page.locator("#cm-sb [data-fam]").count() === 3 && await page.locator("#st-conf").isDisabled() && /could belong to 3 families/.test(await text2(page, "#cm-sb")), tag + "three families are asked and Confirm waits");
+    await page.click("#st-other"); await page.waitForSelector("#st-pick [data-inv]");
+    ok(/Which family paid\?/i.test(await text2(page, "#cm-sb")) && !/Choose the invoice\(s\) this pays/i.test(await text2(page, "#cm-sb")), tag + "(B14) 'Choose another invoice' still asks 'Which family paid?' when the amount fits three families");
+    await page.fill("#st-q", "tan"); await page.waitForFunction(() => document.querySelectorAll("#st-pick [data-inv]").length === 1); ok(true, tag + "(B14) and it still searches by family");
+    await page.click("#st-other"); await page.waitForSelector("#cm-sb [data-fam]");
     await page.locator("#cm-sb [data-fam]", { hasText: "Ben Family" }).click();
     const sb2 = (await text2(page, "#cm-sb")).replace(/\s+/g, " ");
     ok(/ben family/i.test(sb2) && /INV-5/.test(sb2) && !/INV-4/.test(sb2) && /amount matches exactly/.test(sb2) && !(await page.locator("#st-conf").isDisabled()), tag + "one family picked: only its invoice, exact, Confirm enabled");

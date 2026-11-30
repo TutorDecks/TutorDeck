@@ -152,7 +152,8 @@
     }).join("") + '</div>' : '<p class="cs-note">No changes yet.</p>');
     h += '<div class="cs-acts"><button class="btn btn-primary" type="button" id="fm-merge">Merge with another family…</button>' +
       ((f.students || []).length > 1 ? '<button class="btn" type="button" id="fm-split">Split students into a new family…</button>' : '') +
-      (f.credit_cents > 0 ? '<button class="btn" type="button" id="fm-credit">Move credit to another family…</button>' : '') + '</div>';
+      (f.credit_cents > 0 ? '<button class="btn" type="button" id="fm-credit">Move credit to another family…</button>' : '') +
+      (gs.length ? '<button class="btn" type="button" id="fm-bill">Billing contacts…</button>' : '') + '</div>';
     $("fm-body").innerHTML = h;
   }
 
@@ -164,10 +165,10 @@
       onOk: async function () { closeDlg(); return null; },
       onBind: function (root) {
         var go = async function () {
-          var mine = ++seq, r = await rpc("family_list", { p_q: q || null, p_page: 1, p_size: 30 });
+          var mine = ++seq, r = await rpc("family_list", { p_q: q || null, p_page: 1, p_size: 100 });
           if (mine !== seq || !$("fm-pl")) return;
           if (r.error) { $("fm-dm").textContent = FC.errorText(r.error); return; }
-          rows = (r.data.rows || []).filter(function (x) { return exclude.indexOf(x.id) < 0; });
+          rows = (r.data.rows || []).filter(function (x) { return exclude.indexOf(x.id) < 0 && !x.merged_into; });      // B14-FIX: a merged-away family is never offered as a target
           $("fm-pl").innerHTML = rows.length ? rows.map(function (f) { return '<button type="button" class="fm-opt" data-pick="' + esc(f.id) + '"><b>' + esc(f.name) + '</b><span>' + esc((f.students || []).map(function (s) { return s.name; }).join(", ")) + '</span></button>'; }).join("") : '<p class="cs-note">No other family matches.</p>';
         };
         var t2; root.querySelector("#fm-pq").addEventListener("input", function (e) { clearTimeout(t2); t2 = setTimeout(function () { q = e.target.value.trim(); go(); }, 250); });
@@ -242,6 +243,19 @@
       } });
   }
 
+  // ---------------------------------------------------------------- BILLING CONTACTS (B14-FIX: the same flag the Email tab and WhatsApp read; none ticked = the first contact)
+  function startBilling(d) {
+    var f = d.family, gs = d.guardians || [];
+    openDlg({ title: "Billing contacts · " + f.name, okText: "Save",
+      body: '<p class="cs-note" style="margin:0 0 8px">Invoices and reminders go to the contacts you tick. If nobody is ticked they go to the first contact.</p>' +
+        '<div class="pick" id="fm-bc">' + gs.map(function (g) { return '<label><input type="checkbox" data-g="' + esc(g.id) + '"' + (g.billing_contact ? ' checked' : '') + '> ' + esc(g.name || "Contact") + (g.relation ? ' (' + esc(g.relation) + ')' : '') + '</label>'; }).join("") + '</div>',
+      onOk: async function () {
+        var sel = [].map.call(document.querySelectorAll("#fm-bc [data-g]:checked"), function (i) { return i.dataset.g; });
+        var r = await rpc("family_set_billing_contacts", { p_household: f.id, p_guardians: sel }); if (r.error) return FC.errorText(r.error);
+        changed(sel.length ? "Billing contacts saved" : "Billing contact: the first contact"); return null;
+      } });
+  }
+
   // ---------------------------------------------------------------- SPLIT BACK a merge
   function startUndo(d, eventId) {
     var ev = (d.history || []).filter(function (e) { return e.id === eventId; })[0]; if (!ev) return;
@@ -290,6 +304,7 @@
     if (t.closest("#fm-merge")) startMerge({ id: st.fam.id, name: st.fam.name });
     else if (t.closest("#fm-split")) startSplit(st.famData);
     else if (t.closest("#fm-credit")) startCredit(st.famData);
+    else if (t.closest("#fm-bill")) startBilling(st.famData);
   }
 
   window.CentreFamilies = {

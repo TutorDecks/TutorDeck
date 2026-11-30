@@ -89,7 +89,7 @@
   }
 
   // "1 lesson stays as it is: Mon 8 Dec 4:00 pm, already marked." Says WHICH lessons stay (the database sends up to five) and why; older answers have only the count.
-  var KEPT_WHY = { marked: "already marked", paid: "already paid", invoiced: "already invoiced", started: "already started", other: "not moved" };
+  var KEPT_WHY = { marked: "already marked", paid: "already paid", invoiced: "already invoiced", started: "already started", cancelled: "cancelled", not_yours: "another tutor's lesson", other: "not moved" };
   function clock(t) { var m = /^(\d{1,2}):(\d{2})/.exec(String(t || "")); if (!m) return ""; var h = +m[1]; return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "am" : "pm"); }
   function keptText(d) {
     var n = d.lessons_kept || 0, list = d.kept_list || [], head = plural(n, "lesson stays", "lessons stay") + " as " + (n === 1 ? "it is" : "they are");

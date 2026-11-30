@@ -197,6 +197,13 @@ const tabs = (page, phone) => page.locator(phone ? ".tabbar a" : ".tn-links a").
   { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], home: FULL, requests: REQS(), requestsToday: TODAY, decideError: "ALREADY_DECIDED: this request has already been approved" }, { phone: true });
     await page.goto(BASE + "centre?id=c1"); await page.waitForSelector(".ch-req"); await page.locator('[data-approve="q1"]').click(); await page.waitForTimeout(400);
     ok(/already answered/.test(await page.locator('.ch-req[data-req="q1"] .ch-req-msg').innerText()) && !/ALREADY_DECIDED/.test(await page.locator("#ch").innerText()), "ALREADY_DECIDED is shown in plain words, and the buttons come back"); await ctx.close(); }
+  // B14-FIX F1: a slot-change card says what is NOW first ("Now every Friday ..."), then what is asked ("Change the weekly slot to every Saturday ...")
+  for (const dark of [false, true]) { const tag = "slot-change card " + (dark ? "dark" : "light") + ": ";
+    const SC = RQ("q9", { kind: "slot_change", slot_id: "sl1", weekday: 5, slot_weekday: 4, slot_start: "16:00:00", slot_end: "17:00:00", new_start: "16:00:00", new_end: "17:00:00", from_date: D(20), lesson_date: null, reason: null });
+    const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], home: FULL, requests: [SC], requestsToday: TODAY }, { phone: true, dark });
+    await page.goto(BASE + "centre?id=c1"); await page.waitForSelector(".ch-req");
+    const ct = (await page.locator('.ch-req[data-req="q9"]').innerText()).replace(/\s+/g, " "), a = ct.indexOf("Now every Friday"), b = ct.indexOf("Change the weekly slot to every Saturday");
+    ok(a >= 0 && b >= 0 && a < b, tag + "'Now every Friday ...' comes BEFORE 'Change the weekly slot to every Saturday ...' (" + ct.slice(0, 160) + ")"); await ctx.close(); }
   { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], home: FULL, requests: [], requestsToday: TODAY }, { phone: true });
     await page.goto(BASE + "centre?id=c1"); await page.waitForSelector(".ch-tile");
     ok(await page.locator(".ch-req").count() === 0 && !/Waiting for you/.test(await page.locator("#ch").innerText()), "no requests: Home shows no empty 'Waiting for you' block"); await ctx.close(); }

@@ -115,3 +115,9 @@ test("B13: the card says how much family credit is free, the badge says what it 
   assert.strictEqual(FC.hintBadge(0), ""); assert.strictEqual(FC.hintBadge(1), "1 possible match"); assert.strictEqual(FC.hintBadge(3), "3 possible matches");
   assert.strictEqual(FC.mergedNote({ merged_into: "x", merged_into_name: "Mohan Family" }), "Merged into Mohan Family"); assert.strictEqual(FC.mergedNote({ merged_into: null }), "");
 });
+
+test("B14-FIX F6: a merged-away family is refused in plain words", () => {
+  const t = FC.errorText({ message: "MERGED_AWAY: that family was merged into another family and can no longer be chosen. Choose the family it was merged into" });
+  assert.match(t, /merged into another family and can’t be chosen/);
+  assert.doesNotMatch(t, /MERGED_AWAY|NOT_FOUND/);
+});

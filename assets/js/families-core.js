@@ -122,6 +122,7 @@
     if (/REFUND_PENDING/.test(m)) return "A refund of this family’s credit is waiting for approval. Finish or cancel it first.";
     if (/CREDIT_SHORT/.test(m)) return "That family doesn’t have that much credit free to move.";
     if (/SPLIT_ALL/.test(m)) return "Leave at least one student in the original family.";
+    if (/MERGED_AWAY/.test(m)) return "That family was merged into another family and can’t be chosen. Choose the family it was merged into.";
     if (/REASON_REQUIRED/.test(m)) return "Say why (a few words are enough).";
     var coded = /(?:BAD_VALUE|BAD_SEARCH|BAD_FILTER):\s*(.+)$/.exec(m);
     if (coded) return coded[1].charAt(0).toUpperCase() + coded[1].slice(1) + (/[.!?]$/.test(coded[1]) ? "" : ".");
