@@ -55,7 +55,11 @@ async function runSync(jwt, uid, cal, accessToken) {
   }
 }
 
+const Postal = require("./_postal-run");   // /api/postal (postcode → address) rides on this function: Hobby allows 12 and all are used
+
 module.exports = async function (req, res) {
+  const a = (req.query && req.query.a) || new URL(req.url || "/", "http://x").searchParams.get("a");
+  if (a === "postal") return Postal(req, res);
   if (req.method !== "POST") return L.send(res, 405, { error: "method" });
   if (!L.configured()) return L.send(res, 503, { error: "not_configured" });
   const jwt = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");

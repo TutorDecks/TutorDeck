@@ -343,7 +343,7 @@ test("the email job also runs WhatsApp (Hobby has two crons): only when the key 
 test("vercel.json: one WhatsApp function, rewrites for the three public addresses, no third cron (Hobby allows two)", () => {
   const v = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../vercel.json"), "utf8"));
   assert.strictEqual(v.crons.length, 2, "Hobby: two crons at most"); assert.ok(v.crons.every((c) => !/whatsapp/.test(c.path)), "the WhatsApp job rides the email cron");
-  const rw = Object.fromEntries(v.rewrites.map((x) => [x.source, x.destination]));
+  const rw = Object.fromEntries(v.rewrites.filter((x) => /whatsapp/.test(x.source)).map((x) => [x.source, x.destination]));   // other routes' rewrites (e.g. /api/postal) are checked in their own tests
   assert.deepStrictEqual(rw, { "/api/whatsapp-webhook": "/api/whatsapp?a=webhook", "/api/whatsapp-cron": "/api/whatsapp?a=cron", "/api/whatsapp-send": "/api/whatsapp?a=send" });
   assert.ok(v.functions["api/whatsapp.js"].maxDuration >= 30);
   const routes = require("fs").readdirSync(require("path").join(__dirname, "../api")).filter((f) => f.endsWith(".js") && f[0] !== "_");
