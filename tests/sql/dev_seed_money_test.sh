@@ -13,7 +13,9 @@ pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; exit 1; }
 q() { psql -qAt -v ON_ERROR_STOP=1 -d "${DB_USE:-$DB}" -c "$1"; }
 as() { psql -qAt -v ON_ERROR_STOP=1 -d "${DB_USE:-$DB}" -c "select set_config('request.jwt.claims', json_build_object('sub', '$1', 'role', 'authenticated')::text, false)" -c "$2" | tail -n +2; }
-fp() { q "select (select count(*) from students)||'/'||(select count(*) from lessons)||'/'||(select count(*) from households)||'/'||(select count(*) from memberships)||'/'||(select count(*) from org_settings)||'/'||(select count(*) from centre_invoices)||'/'||(select count(*) from centre_payments)||'/'||(select count(*) from centre_refunds)||'/'||(select count(*) from org_counters)||'/'||(select count(*) from auth.users)||'/'||(select count(*) from organisations)||'/'||(select count(*) from student_tutors)"; }
+# centre_invoices counts only issued/void/credit documents: the seed runs the app's invoice run for last month for EVERY family, so in the first days of a month (the base demo has a lesson at today-5)
+# the original demo family gets a draft too, and the undo rightly leaves drafts that are not the seed's own. Counting drafts made this test fail on days 1-5 of every month.
+fp() { q "select (select count(*) from students)||'/'||(select count(*) from lessons)||'/'||(select count(*) from households)||'/'||(select count(*) from memberships)||'/'||(select count(*) from org_settings)||'/'||(select count(*) from centre_invoices where status <> 'draft')||'/'||(select count(*) from centre_payments)||'/'||(select count(*) from centre_refunds)||'/'||(select count(*) from org_counters)||'/'||(select count(*) from auth.users)||'/'||(select count(*) from organisations)||'/'||(select count(*) from student_tutors)"; }
 runseed() { psql -qAt -v ON_ERROR_STOP=1 -d "${DB_USE:-$DB}" -f db/seed_dev_demo_money.sql 2>&1 | grep -v "skipping" ; }
 C=""; centre() { q "select id from organisations where kind = 'centre' limit 1"; }
 
