@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STD0 mock: Year · Stream · Subject (design only, not app code)</title>
+<style>
+:root{--ink:#13233F;--accent:#0F766E;--owed:#B4432F;--warn:#B45309;--bg:#FAF9F6;--card:#fff;--line:#E8E5DE;--mute:#6B7280;--chip:#EFEDE7}
+@media (prefers-color-scheme:dark){:root{--ink:#E8EDF5;--accent:#2DD4BF;--bg:#0E1726;--card:#16223A;--line:#26344F;--mute:#9AA6B8;--chip:#22304B}}
+body{font:14px/1.4 Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:16px;max-width:980px}
+h1{font-size:18px}h2{font-size:15px;margin:28px 0 8px}p.n{color:var(--mute);margin:4px 0 10px;font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;flex:0 0 auto}
+.phone{width:358px}.week{width:190px}
+.tile{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:6px 8px;margin:6px 0;background:var(--card);overflow:hidden}
+.tile .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .m{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-block;background:var(--chip);border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700;color:var(--ink)}
+.y{color:var(--mute)}.lab{font-size:12px;color:var(--mute);margin:8px 0 3px}
+.field{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-weight:600;background:var(--card)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}.chip.add{border-style:dashed;color:var(--mute)}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;font-size:13px}th{color:var(--mute);font-weight:600}
+code{background:var(--chip);padding:0 4px;border-radius:4px}
+</style></head><body>
+<h1>Year · Stream · Subject: screen sketches</h1>
+<p class="n">Design mock only (no app code). Example: Sec 2 · G2 · Maths. Year is grey (context), Stream is a small neutral pill (the new thing), Subject is the bold word. Teal stays reserved for primary actions / selected chips. Toggle your system dark mode to see dark.</p>
+
+<h2>1. Calendar tile: three layouts (desktop week / day column, 190 px wide)</h2>
+<div class="row">
+ <div class="box week"><b>A · One line</b><p class="n">Dots between the parts. Simplest; truncates with …</p>
+  <div class="tile"><div class="t">Aiden Lim</div><div class="m">4:00–5:30 · Sec 2 · G2 · Maths</div></div>
+  <div class="tile"><div class="t">Mei Tan</div><div class="m">5:30–7:00 · Sec 4 · HL · Chemistry…</div></div></div>
+ <div class="box week"><b>B · Stream pill (recommended)</b><p class="n">Subject bold, stream as a pill, year grey after it</p>
+  <div class="tile"><div class="t">Aiden Lim</div><div class="m">4:00–5:30</div><div class="t" style="font-weight:600">Maths <span class="pill">G2</span> <span class="y">Sec 2</span></div></div>
+  <div class="tile"><div class="t">Mei Tan</div><div class="m">5:30–7:00</div><div class="t" style="font-weight:600">Chemistry <span class="pill">HL</span> <span class="y">Sec 4</span></div></div></div>
+ <div class="box week"><b>C · Stacked</b><p class="n">Most room, tallest tile</p>
+  <div class="tile"><div class="t">Maths</div><div class="m"><span class="pill">G2</span> · Sec 2</div><div class="m">Aiden Lim · 4:00–5:30</div></div>
+  <div class="tile"><div class="t">Chemistry</div><div class="m"><span class="pill">HL</span> · Sec 4</div><div class="m">Mei Tan · 5:30–7:00</div></div></div>
+</div>
+
+<h2>2. Phone day view at 390 px (short form)</h2>
+<div class="row"><div class="box phone">
+ <div class="tile"><div class="t">4:00 Aiden Lim</div><div class="m">S2 · G2 · Maths</div></div>
+ <div class="tile"><div class="t">5:30 Mei Tan</div><div class="m">S4 · HL · Chemistry</div></div>
+ <div class="tile"><div class="t">7:00 Ravi K.</div><div class="m">Gr 11 · SL · Economics…</div></div>
+ <p class="n">Short year: Sec 2→S2, Primary 5→P5, Grade 11→Gr 11, JC1→JC1; anything else is cut at 6 characters with …. Stream is never cut. When the line is too long the SUBJECT is cut first (tap the tile to read everything), then the year is dropped; the stream always stays. The full text is in the tile's tap sheet.</p>
+</div>
+<div class="box phone"><b>Long values (worst case)</b>
+ <div class="tile"><div class="t">Wei Jie Benedict Tan</div><div class="m">Sec 3 Express · Foundation · Additional Mathema…</div></div>
+ <div class="tile"><div class="t">Wei Jie Benedict Tan</div><div class="m">S3 · Foundation · Additional Math…</div></div>
+ <p class="n">Top: full form (day view when there is room). Bottom: short form on 390 px.</p></div></div>
+
+<h2>3. New / Edit student</h2>
+<div class="row"><div class="box phone">
+ <div class="lab">Name</div><div class="field">Aiden Lim</div>
+ <div class="lab">Year <span class="y">(school year)</span></div><div class="field">Sec 2</div>
+ <div class="chips"><span class="chip">P1</span><span class="chip">P5</span><span class="chip">P6</span><span class="chip">Sec 1</span><span class="chip on">Sec 2</span><span class="chip">Sec 3</span><span class="chip">JC1</span><span class="chip add">+ my own</span></div>
+ <p class="n">Label changes from "Level" to "Year". Year chips are optional and are only suggestions (typing stays free).</p></div>
+
+<div class="box phone"><b>Weekly slot form</b>
+ <div class="lab">Year</div><div class="field">Sec 2 <span class="y">(from Aiden's profile, change if needed)</span></div>
+ <div class="lab">Stream</div>
+ <div class="chips"><span class="chip">G1</span><span class="chip on">G2</span><span class="chip">G3</span><span class="chip">SL</span><span class="chip">HL</span><span class="chip">H1</span><span class="chip">H2</span><span class="chip">H3</span><span class="chip">Core</span><span class="chip">Extended</span><span class="chip">Foundation</span><span class="chip">Standard</span><span class="chip add">+ my own</span></div>
+ <div class="lab">Subject</div><div class="field">Maths</div>
+ <div class="chips"><span class="chip">Maths</span><span class="chip">Science</span><span class="chip">English</span><span class="chip">Physics</span></div>
+ <p class="n">Order = the way it reads on the calendar: Year, Stream, Subject. Tap the selected stream again to clear it.</p></div></div>
+
+<h2>4. Lesson sheet, student sheet slot list, ledger row, invoice line</h2>
+<div class="row"><div class="box" style="width:358px"><b>Lesson sheet</b>
+ <table><tr><th>Year</th><td>Sec 2</td></tr><tr><th>Stream</th><td>G2</td></tr><tr><th>Subject</th><td>Maths</td></tr></table>
+ <p class="n">Three rows, same order everywhere. A lesson that was typed before this change and could not be split keeps its text in Subject (nothing is lost).</p></div>
+<div class="box" style="width:358px"><b>Student sheet: weekly slots</b>
+ <table><tr><td>Mon 4:00</td><td>Maths <span class="pill">G2</span></td></tr><tr><td>Thu 5:30</td><td>Science <span class="pill">G2</span></td></tr></table>
+ <p class="n">The year is in the sheet's header (Sec 2), so the list needs only Subject + Stream.</p></div>
+<div class="box" style="width:358px"><b>Ledger row</b>
+ <table><tr><th>Date</th><th>Class</th><th>S$</th></tr><tr><td>12 Nov</td><td>Maths <span class="pill">G2</span> <span class="y">S2</span></td><td>60</td></tr></table>
+ <p class="n">Filters: Year · Stream · Subject (the old "All levels" filter becomes "All years" + a new "All streams").</p></div>
+<div class="box" style="width:358px"><b>Invoice line</b>
+ <table><tr><td>Maths G2, Science G2 · Sec 2</td><td>4 lessons</td></tr></table>
+ <p class="n">Option 1 (as today): "Subject Stream · Year". Option 2: "Sec 2 · G2 · Maths". Owner decides (decision D1).</p></div></div>
+</body></html>
