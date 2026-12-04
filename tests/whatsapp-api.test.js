@@ -347,11 +347,11 @@ test("the email job also runs WhatsApp (Hobby has two crons): only when the key 
   process.env.WHATSAPP_SECRET_KEY = KEY; rpcFail.wa_active_orgs = 500; r = await call(emailCron, "GET", null, { authorization: "Bearer " + CRON }, "/api/email-cron");
   assert.strictEqual(r.statusCode, 200); assert.deepStrictEqual(r.body.whatsapp, { error: "job_failed" }); global.fetch = gf;
 });
-test("vercel.json: one WhatsApp function, rewrites for the three public addresses, no third cron (Hobby allows two)", () => {
+test("vercel.json: one WhatsApp function, rewrites for the three public addresses (plus the postal-code one), no third cron (Hobby allows two)", () => {
   const v = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../vercel.json"), "utf8"));
   assert.strictEqual(v.crons.length, 2, "Hobby: two crons at most"); assert.ok(v.crons.every((c) => !/whatsapp/.test(c.path)), "the WhatsApp job rides the email cron");
   const rw = Object.fromEntries(v.rewrites.map((x) => [x.source, x.destination]));
-  assert.deepStrictEqual(rw, { "/api/whatsapp-webhook": "/api/whatsapp?a=webhook", "/api/whatsapp-cron": "/api/whatsapp?a=cron", "/api/whatsapp-send": "/api/whatsapp?a=send" });
+  assert.deepStrictEqual(rw, { "/api/whatsapp-webhook": "/api/whatsapp?a=webhook", "/api/whatsapp-cron": "/api/whatsapp?a=cron", "/api/whatsapp-send": "/api/whatsapp?a=send", "/api/postal": "/api/gcal?a=postal" });
   assert.ok(v.functions["api/whatsapp.js"].maxDuration >= 30);
   const routes = require("fs").readdirSync(require("path").join(__dirname, "../api")).filter((f) => f.endsWith(".js") && f[0] !== "_");
   assert.ok(routes.length <= 12, "Vercel Hobby: at most 12 serverless functions (found " + routes.length + ")"); assert.ok(routes.includes("whatsapp.js") && !routes.some((f) => /^whatsapp-/.test(f)));

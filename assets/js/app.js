@@ -598,12 +598,62 @@ window.TL = (function () {
     var subjField = subjInput.closest(".field") || subjInput.parentNode;
     var levelField = levelInput ? (levelInput.closest(".field") || null) : null;
     var wrap = document.createElement("div"); wrap.className = "msub";
-    wrap.innerHTML = '<div class="msub-lbl" style="display:none">Subjects <span>each with its own level</span></div><div class="msub-rows"></div><button type="button" class="link-btn msub-add">+ Add another subject</button>';
+    wrap.innerHTML = '<div class="msub-lbl" style="display:none">Subjects <span>each with its own level</span></div><div class="msub-rows"></div><div class="msub-sug" role="group" aria-label="Suggestions"></div><button type="button" class="link-btn msub-add">+ Add another subject</button>';
     subjField.parentNode.insertBefore(wrap, subjField.nextSibling);
-    var rowsEl = wrap.querySelector(".msub-rows"), addBtn = wrap.querySelector(".msub-add"), multi = false;
-    var dl = subjInput.getAttribute("list");
+    var rowsEl = wrap.querySelector(".msub-rows"), addBtn = wrap.querySelector(".msub-add"), sugEl = wrap.querySelector(".msub-sug"), multi = false;
+    // Suggestions come from the page's <datalist> but are shown as tappable chips: a native datalist can't be opened by
+    // tapping on Android Chrome (it only shows after typing, and not at all with some keyboards). Typing stays free.
+    var dl = subjInput.getAttribute("list"); if (dl) subjInput.removeAttribute("list");
+    if (levelInput) levelInput.removeAttribute("list");
+    // ONE subject = the same two-field row as several: subject + level side by side (the level used to hide under
+    // "More details" as a lone text box). The inputs keep their ids, so every page keeps reading them as before.
+    var oneRow = document.createElement("div"); oneRow.className = "msub-row msub-one";
+    subjInput.parentNode.insertBefore(oneRow, subjInput); oneRow.appendChild(subjInput);
+    subjInput.classList.add("msub-name"); subjInput.setAttribute("aria-label", "Subject"); subjInput.setAttribute("autocomplete", "off");
+    if (levelInput) {
+      oneRow.appendChild(levelInput); levelInput.classList.add("msub-g"); levelInput.placeholder = "Level"; levelInput.setAttribute("aria-label", "Level for this subject");
+      levelInput.setAttribute("autocomplete", "off"); levelInput.setAttribute("autocapitalize", "characters");
+      if (levelField) levelField.style.display = "none";
+      levelInput.addEventListener("change", function () { var v = levelInput.value.trim(); if (/^(g[1-3]|hl|sl)$/i.test(v)) levelInput.value = v.toUpperCase(); renderSug(); });
+    }
+    var active = subjInput;
+    function fire(el) { ["input", "change"].forEach(function (n) { el.dispatchEvent(new Event(n, { bubbles: true })); }); }
+    function names() {
+      var out = [], el = dl && document.getElementById(dl);
+      if (el) Array.prototype.forEach.call(el.options || el.querySelectorAll("option"), function (o) { var v = o.value || o.getAttribute("value"); if (v && out.indexOf(v) < 0) out.push(v); });
+      return out;
+    }
+    function renderSug() {
+      var typed = (active.value || "").trim().toLowerCase();
+      var list = names().filter(function (n) { return n.toLowerCase() !== typed && (!typed || n.toLowerCase().indexOf(typed) >= 0); }).slice(0, 8);
+      var h = list.map(function (n) { return '<button type="button" class="msub-chip" data-sub="' + esc(n) + '">' + esc(n) + '</button>'; }).join("");
+      if (!multi && levelInput) {
+        var cur = subLevel(levelInput.value);
+        h += (h ? '<span class="msub-sep"></span>' : '') + GOPTS.filter(Boolean).map(function (g) { return '<button type="button" class="msub-chip" data-lvl="' + g + '" aria-pressed="' + (cur === g) + '">' + g + '</button>'; }).join("");
+      }
+      // Rebuild only when the set of chips changed. A blur (the field's own "change") fires between a finger going down on
+      // a chip and the click, and replacing the button then would swallow the tap.
+      var key = list.join("\u0001") + "|" + (!multi && levelInput ? "L" : "");
+      if (sugEl.getAttribute("data-k") === key) {
+        if (!multi && levelInput) Array.prototype.forEach.call(sugEl.querySelectorAll("[data-lvl]"), function (c) { c.setAttribute("aria-pressed", String(subLevel(levelInput.value) === c.dataset.lvl)); });
+        return;
+      }
+      sugEl.setAttribute("data-k", key); sugEl.innerHTML = h; sugEl.style.display = h ? "" : "none";
+    }
+    sugEl.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".msub-chip") : null; if (!b) return;
+      if (b.dataset.sub != null) { active.value = b.dataset.sub; fire(active); }
+      else if (b.dataset.lvl && levelInput) {   // keep a year part ("Sec 3") and set only the G-level after it
+        var cur = levelInput.value.trim(), year = yearLevel(cur), same = subLevel(cur) === b.dataset.lvl;
+        levelInput.value = same ? year : (year ? year + " " : "") + b.dataset.lvl; fire(levelInput);
+      }
+      renderSug();
+    });
+    function track(e) { var t = e.target; if (t && t.classList && t.classList.contains("msub-name")) { active = t; renderSug(); } }
+    wrap.addEventListener("focusin", track); subjInput.addEventListener("focus", function () { active = subjInput; renderSug(); });
+    subjInput.addEventListener("input", renderSug); rowsEl.addEventListener("input", function (e) { if (e.target === active) renderSug(); });
     function rowHtml(s) {
-      return '<div class="msub-row"><input type="text" class="msub-name" placeholder="Subject" aria-label="Subject"' + (dl ? ' list="' + dl + '"' : '') + ' value="' + esc(s.name || "") + '">' +
+      return '<div class="msub-row"><input type="text" class="msub-name" placeholder="Subject" aria-label="Subject" autocomplete="off" value="' + esc(s.name || "") + '">' +
         '<select class="msub-g" aria-label="Level for this subject">' + GOPTS.map(function (g) { return '<option value="' + g + '"' + (g === (s.g || "") ? " selected" : "") + '>' + (g || "Level") + '</option>'; }).join("") + '</select>' +
         '<button type="button" class="msub-x" aria-label="Remove subject">×</button></div>';
     }
@@ -613,12 +663,13 @@ window.TL = (function () {
       });
     }
     function setMulti(list) {
-      multi = true; subjField.style.display = "none"; if (levelField) levelField.style.display = "none"; wrap.querySelector(".msub-lbl").style.display = "";
-      rowsEl.innerHTML = list.map(rowHtml).join(""); wire();
+      multi = true; subjField.style.display = "none"; wrap.querySelector(".msub-lbl").style.display = "";
+      rowsEl.innerHTML = list.map(rowHtml).join(""); wire(); active = rowsEl.querySelector(".msub-name") || subjInput; renderSug();
     }
     function setSingle(s) {
-      multi = false; rowsEl.innerHTML = ""; subjField.style.display = ""; if (levelField) levelField.style.display = ""; wrap.querySelector(".msub-lbl").style.display = "none";
+      multi = false; rowsEl.innerHTML = ""; subjField.style.display = ""; wrap.querySelector(".msub-lbl").style.display = "none";
       if (s) { subjInput.value = s.name || ""; if (levelInput) levelInput.value = s.g || ""; }
+      active = subjInput; renderSug();
     }
     function wire() {
       rowsEl.querySelectorAll(".msub-x").forEach(function (b) {
@@ -631,8 +682,9 @@ window.TL = (function () {
     addBtn.addEventListener("click", function () {
       var cur = multi ? rows() : [{ name: subjInput.value.trim(), g: subLevel(levelInput ? levelInput.value : "") }];
       cur.push({ name: "", g: "" }); setMulti(cur);
-      var names = rowsEl.querySelectorAll(".msub-name"); names[names.length - 1].focus();
+      var names2 = rowsEl.querySelectorAll(".msub-name"); names2[names2.length - 1].focus();
     });
+    renderSug();
     return {
       // Fill from a saved slot / lesson (call after the page has set its own inputs).
       load: function (subject, level) {
@@ -640,6 +692,7 @@ window.TL = (function () {
         if (list.length >= 2) setMulti(list); else setSingle(null);
       },
       reset: function () { setSingle(null); },
+      refresh: renderSug,
       isMulti: function () { return multi; },
       list: function () { return multi ? rows().filter(function (s) { return s.name; }) : subjectsOf({ subject: subjInput.value, level: levelInput ? levelInput.value : "" }); },
       fields: function () {
@@ -1318,17 +1371,20 @@ window.TL = (function () {
   function titleCase(s) {
     return String(s || "").toLowerCase().replace(/\b([a-z])/g, function (m, c) { return c.toUpperCase(); });
   }
+  var POSTAL_DOWN = "Address lookup isn't working right now. Type the address instead.";
   async function postalLookup(code) {
     code = String(code || "").replace(/\D/g, "");
     if (code.length !== 6) return { error: "Enter a 6-digit postal code." };
     try {
-      var r = await fetch("https://www.onemap.gov.sg/api/common/elastic/search?searchVal=" +
-        code + "&returnGeom=N&getAddrDetails=Y&pageNum=1");
-      var d = await r.json();
-      var res = (d.results || [])[0];
-      if (!res || !res.ADDRESS || res.ADDRESS.indexOf("NIL") > -1) return { error: "No address found for " + code + "." };
-      return { address: titleCase(res.ADDRESS) };
-    } catch (e) { return { error: "Couldn't reach the address lookup." }; }
+      var s = window.sb && await window.sb.auth.getSession(), jwt = s && s.data && s.data.session && s.data.session.access_token;
+      if (!jwt) return { error: POSTAL_DOWN };
+      var r = await fetch("/api/postal?code=" + code, { headers: { Authorization: "Bearer " + jwt } });
+      var d = await r.json().catch(function () { return {}; });
+      if (r.ok && d && d.address) return { address: d.address };
+      if (r.status === 404) return { error: "No address found for " + code + "." };
+      if (r.status === 429) return { error: "Too many lookups just now. Try again in a minute, or type the address." };
+      return { error: POSTAL_DOWN };
+    } catch (e) { return { error: POSTAL_DOWN }; }
   }
 
   // Wire the in-field search icon: find the 6-digit postal code typed into the location bar
