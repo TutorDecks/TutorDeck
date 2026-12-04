@@ -20,6 +20,9 @@ UNDO_OUT = os.path.join(ROOT, "docs/orchestrator/live-undo-pack.sql")
 # Filled in from the rehearsal (tests/sql/live_rehearsal.sh prints them); the post-check raises if the live result differs.
 EXPECT = {"tables": 0, "functions": 0}      # public tables / functions that did NOT exist on the baseline; 0 = not yet measured (rehearsal sets it)
 EXPECT_FILE = os.path.join(ROOT, "tools/live-pack-expect.json")
+# Migrations the owner may run ALONE on LIVE before the go-live night (STD1, decision D10: additive, tiny, preview first). The pack still carries them (safe to run twice), but when they are
+# already on the database their tables / functions are not "new" for the post-check object counts, so those counts are reduced by what was there before the pack started.
+ALONE_FIRST = ["year_stream"]
 
 
 def order():
@@ -70,6 +73,10 @@ def main():
         t, f = names(read("db/migration_%s.sql" % m))
         new_t += [x for x in sorted(t) if x not in new_t and x not in btables]
         new_f += [x for x in sorted(f) if x not in new_f]
+    alone_t, alone_f = [], []
+    for m in ALONE_FIRST:
+        t, f = names(read("db/migration_%s.sql" % m))
+        alone_t += sorted(t); alone_f += sorted(f)
     exp = {}
     if os.path.exists(EXPECT_FILE):
         import json
@@ -164,7 +171,7 @@ create temp table golive_funcs_before on commit drop as select p.oid::regprocedu
     w("""
 -- ####################################### (6) POST-CHECK: raises, and so rolls everything back, if something is off #######################################
 do $post$
-declare bad text; nt int; nf int; solo int; logins int;
+declare bad text; nt int; nf int; solo int; logins int; et int; ef int;
 begin
   -- no business row lost or added
   select string_agg(b.t || ' ' || b.n || ' -> ' || a.n, '; ') into bad from golive_before b join (
@@ -199,8 +206,11 @@ begin
   -- object counts
   select count(*) into nt from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname not in (select name from golive_tables_before);
   select count(*) into nf from pg_proc p where p.pronamespace = 'public'::regnamespace and p.oid::regprocedure::text not in (select sig from golive_funcs_before);
-  if @T@ > 0 and nt <> @T@ then raise exception 'POST-CHECK FAILED: expected @T@ new tables, found %. Rolled back.', nt; end if;
-  if @F@ > 0 and nf <> @F@ then raise exception 'POST-CHECK FAILED: expected @F@ new functions, found %. Rolled back.', nf; end if;
+  -- (a migration the owner already ran alone before tonight, @@ALONE@@, is not new tonight: its objects are taken off the expected counts)
+  et := @T@ - (select count(*) from golive_tables_before where name in (@@ALONET@@));
+  ef := @F@ - (select count(*) from golive_funcs_before where @@ALONEF@@);
+  if @T@ > 0 and nt <> et then raise exception 'POST-CHECK FAILED: expected % new tables, found %. Rolled back.', et, nt; end if;
+  if @F@ > 0 and nf <> ef then raise exception 'POST-CHECK FAILED: expected % new functions, found %. Rolled back.', ef, nf; end if;
   -- the tables the migrations create are all there
   select string_agg(v.n, ', ') into bad from (values @@TABLES@@) v(n) where to_regclass('public.' || v.n) is null;
   if bad is not null then raise exception 'POST-CHECK FAILED: missing tables: %. Rolled back.', bad; end if;
@@ -225,7 +235,9 @@ select 'POST-CHECK' as step, x.item, x.value from (values
   (8, 'result', 'DONE: live is migrated. Now follow the runbook, section C (after the migration night).')
 ) as x(n, item, value) order by x.n;
 """.replace("@T@", str(ex_t)).replace("@F@", str(ex_f)).replace("@@TABLES@@", ", ".join("('%s')" % x for x in new_t))
-      .replace("@@FUNCS@@", ", ".join("('%s')" % x for x in new_f)).replace("@@N@@", str(len(mig))))
+      .replace("@@FUNCS@@", ", ".join("('%s')" % x for x in new_f)).replace("@@N@@", str(len(mig)))
+      .replace("@@ALONET@@", ", ".join("'%s'" % x for x in alone_t) or "''").replace("@@ALONE@@", ", ".join(ALONE_FIRST))
+      .replace("@@ALONEF@@", " or ".join("sig like '%s(%%' or sig like 'public.%s(%%'" % (x, x) for x in alone_f) or "false"))
     return "".join(o)
 
 

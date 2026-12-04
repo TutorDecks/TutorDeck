@@ -19,12 +19,22 @@ psql -qAt -d postgres -c "drop database if exists $COPY" -c "drop database if ex
 $P -f tests/sql/supabase_shim.sql
 $P -f db/baseline_2026-11.sql
 s=$(t); $P -v scale=$SC -f tests/fixtures/make-live-shaped-data.sql; echo "fixture loaded in $(since $s)"
+# STD1: invented rows whose text the year_stream migration (the LAST link of the pack) must split, and two it must leave alone
+STDROWS="insert into recurring_slots(tutor_id, student_id, weekday, start_time, end_time, subject, rate, level) select tutor_id, id, 3, '17:00', '18:00', 'Maths G2', 45, null from students order by id limit 1;
+  insert into lessons(tutor_id, student_id, lesson_date, start_time, end_time, subject, rate, amount, status, level) select tutor_id, id, current_date - 40, '17:00', '18:00', 'Physics', 45, 45, 'done', 'Sec 4 G3' from students order by id limit 1;
+  insert into lessons(tutor_id, student_id, lesson_date, start_time, end_time, subject, rate, amount, status, level) select tutor_id, id, current_date - 41, '17:00', '18:00', 'Standard Maths', 45, 45, 'done', null from students order by id limit 1;
+  insert into lessons(tutor_id, student_id, lesson_date, start_time, end_time, subject, rate, amount, status, level) select tutor_id, id, current_date - 42, '17:00', '18:00', 'A-Math G3 + Physics G2', 45, 45, 'done', null from students order by id limit 1;"
+psql -q -v ON_ERROR_STOP=1 -d $DB -c "$STDROWS"
+stdcheck() { psql -qAt -d $1 -c "select (select count(*) from recurring_slots where subject = 'Maths' and stream = 'G2' and level is null)
+  || '/' || (select count(*) from lessons where subject = 'Physics' and level = 'Sec 4' and stream = 'G3') || '/' || (select count(*) from lessons where subject = 'Standard Maths' and stream is null)
+  || '/' || (select count(*) from lessons where subject = 'A-Math G3 + Physics G2' and stream is null) || '/' || (select count(*) from lessons_stream_backup) || '/' || (select count(*) from recurring_slots_stream_backup)"; }
 echo "BEFORE: $(counts)"
 fp > /tmp/live_fp_before.txt; echo "baseline fingerprint: $(tail -1 /tmp/live_fp_before.txt)"
 echo "--- pack, run 1"; s=$(t)
 psql -q -v ON_ERROR_STOP=1 -d $DB -f docs/orchestrator/live-apply-pack.sql > /tmp/live_pack_out.txt 2>&1 || { tail -20 /tmp/live_pack_out.txt; echo "FAIL: pack failed"; exit 1; }
 echo "PASS pack applied in $(since $s)"; grep -A12 "POST-CHECK" /tmp/live_pack_out.txt | tail -12
 echo "AFTER:  $(counts)"
+[ "$(stdcheck $DB)" = "1/1/1/1/1/1" ] && echo "PASS STD1 (last link of the pack): the invented 'Maths G2' slot and the 'Physics / Sec 4 G3' lesson were split with a backup row each; 'Standard Maths' and the A-Math + Physics row stayed as typed" || { echo "FAIL STD1 backfill inside the pack: got $(stdcheck $DB)"; exit 1; }
 fp > /tmp/live_fp_after_pack.txt; echo "migrated fingerprint: $(tail -1 /tmp/live_fp_after_pack.txt)"
 echo "--- guards: the pack must refuse a second run"
 if psql -q -v ON_ERROR_STOP=1 -d $DB -f docs/orchestrator/live-apply-pack.sql >/tmp/live_pack_again.txt 2>&1; then echo "FAIL: the pack ran on an already-migrated database"; exit 1; fi
@@ -78,4 +88,15 @@ psql -q -d td_live_dev_marker -c "insert into auth.users(id,email) values (gen_r
 if psql -q -v ON_ERROR_STOP=1 -d td_live_dev_marker -f docs/orchestrator/live-apply-pack.sql >/tmp/live_dev.txt 2>&1; then echo "FAIL: pack ran on a DEV-marked database"; exit 1; fi
 grep -q "this is the DEV project" /tmp/live_dev.txt && echo "PASS refuses a DEV-marked database" || { echo "FAIL wrong refusal"; tail -3 /tmp/live_dev.txt; exit 1; }
 psql -qAt -d postgres -c "drop database if exists td_live_dev_marker"
+echo "--- STD1 decision D10: the owner runs db/migration_year_stream.sql ALONE on LIVE first; the big pack must still pass afterwards (its object counts allow for it) and end in the same schema"
+psql -qAt -d postgres -c "drop database if exists td_live_alone" -c "create database td_live_alone"
+psql -q -v ON_ERROR_STOP=1 -d td_live_alone -f tests/sql/supabase_shim.sql; psql -q -v ON_ERROR_STOP=1 -d td_live_alone -f db/baseline_2026-11.sql
+psql -q -v ON_ERROR_STOP=1 -d td_live_alone -v scale=1 -f tests/fixtures/make-live-shaped-data.sql >/dev/null; psql -q -v ON_ERROR_STOP=1 -d td_live_alone -c "$STDROWS"
+psql -q -v ON_ERROR_STOP=1 -d td_live_alone -f db/migration_year_stream.sql >/dev/null 2>&1 && echo "PASS year_stream runs alone on the live-shaped baseline (no organisation chain needed): $(stdcheck td_live_alone)"
+psql -q -v ON_ERROR_STOP=1 -d td_live_alone -f db/migration_year_stream.sql >/dev/null 2>&1 && echo "PASS ... and twice"
+psql -q -v ON_ERROR_STOP=1 -d td_live_alone -f docs/orchestrator/live-apply-pack.sql >/tmp/live_pack_alone.txt 2>&1 || { tail -8 /tmp/live_pack_alone.txt; echo "FAIL: the pack failed after year_stream was run alone"; exit 1; }
+echo "PASS the pack applies after year_stream was run alone: $(stdcheck td_live_alone)"
+psql -qAt -d td_live_alone -f tests/sql/live_fingerprint.sql > /tmp/live_fp_alone.txt
+if diff /tmp/live_fp_after_pack.txt /tmp/live_fp_alone.txt; then echo "PASS same migrated schema whether year_stream ran alone first or inside the pack"; else echo "FAIL schema differs after year_stream-alone-then-pack"; exit 1; fi
+psql -qAt -d postgres -c "drop database if exists td_live_alone"
 echo "REHEARSAL OK (scale $SC)"
