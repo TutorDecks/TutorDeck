@@ -2,7 +2,7 @@
 //   node tests/moveup.check.js [screenshot-dir]      (BASE=http://127.0.0.1:PORT/ to point at another copy)
 // Fake students (tests/supabase-stub-signed-in.js): Wei Lin "Sec 3 G3", Jun Jie "P6", Siti "Sec 2 G2", Daniel "JC1", Kai "P5".
 // Checks: nothing is written until the single confirm; preview shows from/to; stream words stay; top-of-range rows are listed but not moved
-// and get Repeat / Mark finished / Leave; Mark finished writes end_date only; untick = not moved; future dates are refused; phone width 390 + dark.
+// and get Repeat / Mark finished / Leave; weekly slots at the old level text follow (preview count + scoped level-only writes); Mark finished writes end_date only; untick = not moved; future dates are refused; phone width 390 + dark.
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, ".."), SC = process.argv[2] || null, BASE = process.env.BASE || "http://127.0.0.1:8765/";
@@ -63,7 +63,9 @@ const iso = (d) => d.toISOString().slice(0, 10);
     ok(await rowOf(page, "Jun Jie").locator("select").count() === 1 && /Top of range/.test(await rowOf(page, "Jun Jie").innerText()), tag + "Jun Jie (P6, top of range) is listed with a choice, not moved");
     ok((await rowOf(page, "Jun Jie").locator("select option").allInnerTexts()).join("|") === "Leave|Repeat year|Mark finished", tag + "choices: Leave / Repeat year / Mark finished");
     ok(await rowOf(page, "Jun Jie").locator("select").inputValue() === "leave", tag + "top-of-range default is Leave");
-    ok((await writes(page)).length === 0, tag + "nothing written while previewing");
+    ok((await writes(page)).length === 0 && (await page.evaluate(() => window.__w.length)) === 0, tag + "nothing written while previewing (any table)");
+    await page.waitForFunction(() => /weekly slot/.test(document.getElementById("mu-sum").innerText));
+    ok(/\b6\b[^.]*weekly slots follow/.test(await page.locator("#mu-sum").innerText()) && /past lessons and invoices are not changed/.test(await page.locator("#mu-sum").innerText()), tag + "preview says 6 weekly slots follow (Wei Lin 2, Siti 2, Daniel 1, Kai 1): " + JSON.stringify(await page.locator("#mu-sum").innerText()));
     ok(/Move up 4/.test(await page.locator("#mu-go").innerText()), tag + "confirm button says what it will do: " + JSON.stringify(await page.locator("#mu-go").innerText()));
     await shot(page, "moveup-preview-" + w + (dark ? "-dark" : ""));
     // future dates are refused
@@ -75,6 +77,7 @@ const iso = (d) => d.toISOString().slice(0, 10);
     const past = iso(new Date(Date.now() - 3 * 864e5)); await page.fill("#mu-date", past);
     await rowOf(page, "Kai").locator("input[type=checkbox]").uncheck();
     ok(/Move up 3 · finish 1/.test(await page.locator("#mu-go").innerText()), tag + "summary follows the ticks: " + JSON.stringify(await page.locator("#mu-go").innerText()));
+    ok(/\b5\b[^.]*weekly slots follow/.test(await page.locator("#mu-sum").innerText()), tag + "after unticking Kai the count is for moved students only: " + JSON.stringify(await page.locator("#mu-sum").innerText()));
     ok(await noSideScroll(page), tag + "no sideways scroll with the preview open");
     await shot(page, "moveup-ticked-" + w + (dark ? "-dark" : ""));
     ok((await writes(page)).length === 0, tag + "still nothing written before the confirm");
@@ -86,7 +89,14 @@ const iso = (d) => d.toISOString().slice(0, 10);
     const fin = wr.filter((x) => "end_date" in x.row);
     ok(fin.length === 1 && fin[0].row.end_date === past && Object.keys(fin[0].row).join() === "end_date" && fin[0].eq.some((e) => e[0] === "id" && e[1] === "s2"), tag + "Mark finished writes ONLY end_date = chosen date for Jun Jie");
     ok(wr.every((x) => Object.keys(x.row).length === 1), tag + "only one column per update (level or end_date), nothing else");
-    ok((await page.evaluate(() => window.__w.filter((x) => x.t !== "students").length)) === 0, tag + "no lessons / recurring_slots / invoices written");
+    const sw = await page.evaluate(() => window.__w.filter((x) => x.t === "recurring_slots"));
+    ok(await page.evaluate(() => window.__w.filter((x) => x.t !== "students" && x.t !== "recurring_slots").length) === 0, tag + "no lessons / invoices / other tables written");
+    // Wei Lin (r1+r6 -> 1 write by student), Siti (r3+r7), Daniel (r4): one scoped write per moved student, level column only
+    ok(sw.length === 3 && sw.every((x) => Object.keys(x.row).join() === "level"), tag + "3 recurring_slots writes (one per moved student), level column only: " + sw.length);
+    const sEq = (x, k) => (x.eq.find((e) => e[0] === k) || [])[1];
+    ok(sw.every((x) => x.eq.length === 3 && sEq(x, "active") === true && sEq(x, "level") != null && sEq(x, "student_id") != null), tag + "every slot write is scoped by student_id + old level + active=true");
+    ok(sw.some((x) => sEq(x, "student_id") === "s1" && sEq(x, "level") === "Sec 3 G3" && x.row.level === "Sec 4 G3") && sw.some((x) => sEq(x, "student_id") === "s4" && sEq(x, "level") === "JC1" && x.row.level === "JC2") && sw.some((x) => sEq(x, "student_id") === "s3" && sEq(x, "level") === "Sec 2 G2" && x.row.level === "Sec 3 G2"), tag + "slot writes carry old -> new level text for Wei Lin, Daniel, Siti");
+    ok(!sw.some((x) => ["s2", "s5"].includes(sEq(x, "student_id"))), tag + "no slot write for Jun Jie (finished) or Kai (unticked)");
     ok(!(await page.locator("#mu-modal").evaluate((e) => e.classList.contains("on"))), tag + "sheet closed after confirm");
     ok(errs.length === 0, tag + "no page errors " + errs.join("|"));
     await ctx.close();
