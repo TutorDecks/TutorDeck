@@ -167,5 +167,11 @@
     "api/whatsapp.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/postal",
+      "destination": "/api/gcal?a=postal"
+    }
+  ]
 }
