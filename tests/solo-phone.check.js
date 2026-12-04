@@ -2,8 +2,8 @@
 //   node tests/solo-phone.check.js [screenshot-dir]        (set BASE=http://127.0.0.1:PORT/ to point at another copy, e.g. main's files)
 //  1. Calendar: cancelling a lesson and typing a compensation on a phone. The soft keyboard resizes the window; that used to close the
 //     pop-over (nothing saved). Now the pop-over stays, the amount is saved as `compensation` with status cancelled.
-//  2. A lesson with ONE subject shows the same two fields as several (subject + level, G1/G2/G3 …) on Planner, Ledger, Calendar and the
-//     student's edit-lesson form, and an old row with only a subject (no level) still loads and saves unchanged.
+//  2. A lesson with ONE subject shows the same two fields as several (subject + stream, G1/G2/G3 …; the Year is its own box above) on Planner, Ledger, Calendar and the
+//     student's edit-lesson form, and an old row with only a subject (no stream) still loads and saves unchanged.
 //  3. Subject suggestions are tappable chips (a native datalist can't be opened by tapping on Android Chrome); a typed custom subject still works.
 // Phone = Samsung Galaxy: 412 px wide, 2.6x, touch, Chrome Android user agent. 390 px, dark mode, no sideways scroll.
 const { chromium } = require("playwright");
@@ -11,6 +11,7 @@ const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, ".."), SC = process.argv[2] || null, BASE = process.env.BASE || "http://127.0.0.1:8765/";
 const STUB = fs.readFileSync(path.join(ROOT, "tests/supabase-stub-signed-in.js"), "utf8");
 const STUB_PLUS = STUB + `;(function(){var o=window.supabase.createClient;window.supabase.createClient=function(){var c=o.apply(this,arguments);if(window.__override)window.__override(c);return c;};})();`;
+const FIELDS_ONLY = !!process.env.FIELDS_ONLY;
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const UA = "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 function override() {
@@ -59,8 +60,8 @@ async function shot(page, name) { if (SC) await page.screenshot({ path: path.joi
   const browser = await chromium.launch();
   for (const [w, dark] of [[412, false], [390, false], [390, true]]) {
     const tag = w + (dark ? "/dark" : "") + ": ";
-    // ---- 1. calendar cancel with compensation, keyboard open ----
-    {
+    // ---- 1. calendar cancel with compensation, keyboard open ----   (FIELDS_ONLY=1 skips 1, 1b, 1c: they depend on which day of the week the stub is run)
+    if (!FIELDS_ONLY) {
       const { ctx, page, errs } = await open(browser, w, dark);
       await page.goto(BASE + "calendar.html"); await page.waitForSelector("[data-ev]"); await page.waitForTimeout(500);
       const node = await onScreenEv(page); await node.scrollIntoViewIfNeeded(); await node.tap();
@@ -83,7 +84,7 @@ async function shot(page, name) { if (SC) await page.screenshot({ path: path.joi
       await ctx.close();
     }
     // ---- 1b. calendar: the "no compensation" cancel (empty box) still works ----
-    if (w === 412 && !dark) {
+    if (!FIELDS_ONLY && w === 412 && !dark) {
       const { ctx, page } = await open(browser, w, false);
       await page.goto(BASE + "calendar.html"); await page.waitForSelector("[data-ev]"); await page.waitForTimeout(400);
       await (await onScreenEv(page)).tap(); await page.tap("#cp-cancel"); await page.waitForSelector("#cp-comp"); await page.tap("#cp-csave"); await page.waitForTimeout(300);
@@ -92,7 +93,7 @@ async function shot(page, name) { if (SC) await page.screenshot({ path: path.joi
       await ctx.close();
     }
     // ---- 1c. ledger modal with keyboard ----
-    {
+    if (!FIELDS_ONLY) {
       const { ctx, page } = await open(browser, w, dark);
       await page.goto(BASE + "ledger.html"); await page.waitForSelector("[data-cancel]", { state: "attached", timeout: 15000 }).catch(() => {}); await page.waitForTimeout(500);
       const ok1 = await page.evaluate(() => { const b = document.querySelector("[data-cancel]"); if (!b) return false; b.click(); return true; });
@@ -107,32 +108,30 @@ async function shot(page, name) { if (SC) await page.screenshot({ path: path.joi
     }
     // ---- 2 + 3. subject + level fields and tappable suggestions ----
     const pages = [
-      ["planner", "planner.html", "m-subject", "m-level", async (p) => { await p.waitForSelector("#m-subject", { state: "attached" }); await p.evaluate(() => { const m = document.getElementById("modal"); if (m) m.classList.add("on"); }); }],
-      ["ledger", "ledger.html", "m-subject", "m-level", async (p) => { await p.waitForSelector("#m-subject", { state: "attached" }); await p.evaluate(() => { const m = document.getElementById("m-subject").closest(".modal-backdrop"); m.classList.add("on"); }); }],
-      ["calendar", "calendar.html", "ca-subject", "ca-level", async (p) => { await p.waitForSelector("#cal-add, #cal-fab", { state: "attached" }); await p.evaluate(() => { (document.getElementById("cal-add") && document.getElementById("cal-add").offsetParent ? document.getElementById("cal-add") : document.getElementById("cal-fab")).click(); }); await p.waitForTimeout(300); }],
-      ["student", "student.html?id=s1", "l-subject", "l-level", async (p) => { await p.waitForSelector("#l-subject", { state: "attached" }); await p.waitForTimeout(600); await p.evaluate(() => { const r = document.querySelector("[data-lid],[data-led]"); r.click(); }); await p.waitForTimeout(300); }],
+      ["planner", "planner.html", "m-subject", "m-stream", async (p) => { await p.waitForSelector("#m-subject", { state: "attached" }); await p.evaluate(() => { const m = document.getElementById("modal"); if (m) m.classList.add("on"); }); }],
+      ["ledger", "ledger.html", "m-subject", "m-stream", async (p) => { await p.waitForSelector("#m-subject", { state: "attached" }); await p.evaluate(() => { const m = document.getElementById("m-subject").closest(".modal-backdrop"); m.classList.add("on"); }); }],
+      ["calendar", "calendar.html", "ca-subject", "ca-stream", async (p) => { await p.waitForSelector("#cal-add, #cal-fab", { state: "attached" }); await p.evaluate(() => { (document.getElementById("cal-add") && document.getElementById("cal-add").offsetParent ? document.getElementById("cal-add") : document.getElementById("cal-fab")).click(); }); await p.waitForTimeout(300); }],
+      ["student", "student.html?id=s1", "l-subject", "l-stream", async (p) => { await p.waitForSelector("#l-subject", { state: "attached" }); await p.waitForTimeout(600); await p.evaluate(() => { const r = document.querySelector("[data-lid],[data-led]"); r.click(); }); await p.waitForTimeout(300); }],
     ];
     for (const [name, url, S, L, opener] of pages) {
       const { ctx, page, errs } = await open(browser, w, dark);
       await page.goto(BASE + url); await page.waitForTimeout(700); await opener(page);
       const t2 = tag + name + ": ";
       const row = page.locator("#" + S).locator("xpath=ancestor::div[contains(@class,'msub-one')]");
-      ok(await row.count() === 1, t2 + "one subject shows ONE row with two inputs");
+      ok(await row.count() === 1, t2 + "one subject shows ONE row with two inputs (subject | stream)");
       const sb = await page.locator("#" + S).boundingBox(), lb = await page.locator("#" + L).boundingBox();
-      ok(sb && lb && lb.width > 40 && Math.abs(sb.y - lb.y) < 6 && lb.x > sb.x, t2 + "subject and level side by side, level visible (not under More details)");
+      ok(sb && lb && lb.width > 40 && Math.abs(sb.y - lb.y) < 6 && lb.x > sb.x, t2 + "subject and stream side by side, stream visible (not under More details)");
       ok(!(await page.locator("#" + S).getAttribute("list")), t2 + "no native datalist on the subject box");
       // legacy row: subject typed, no level → fields() keeps it
       await page.fill("#" + S, "Chemistry"); await page.fill("#" + L, "");
-      // level chips
-      const chip = page.locator(".msub-chip[data-lvl='G3']").first();
+      // stream chips
+      const chip = page.locator(".msub-chip[data-st='G3']").first();
       await chip.scrollIntoViewIfNeeded(); await chip.tap(); await page.waitForTimeout(100);
-      ok((await page.inputValue("#" + L)) === "G3", t2 + "tapping the G3 chip fills the level");
+      ok((await page.inputValue("#" + L)) === "G3", t2 + "tapping the G3 chip fills the stream");
       await chip.tap(); ok((await page.inputValue("#" + L)) === "", t2 + "tapping it again clears it");
       await chip.tap();
-      // a year part is kept: "Sec 3" + G2 -> "Sec 3 G2"
-      await page.fill("#" + L, "Sec 3"); await page.locator(".msub-chip[data-lvl='G2']").first().tap();
-      const lv2 = await page.inputValue("#" + L);
-      ok(lv2 === "Sec 3 G2", t2 + "a year part in the level is kept when a G-level chip is tapped (got " + JSON.stringify(lv2) + ")");
+      await page.locator(".msub-chip[data-st='G2']").first().tap();
+      ok((await page.inputValue("#" + L)) === "G2", t2 + "tapping another stream replaces it");
       // subject chips (a suggestion list exists when the page knows subjects)
       await page.fill("#" + S, "");
       await page.tap("#" + S); await keyboard(page, w, true); await page.waitForTimeout(150);

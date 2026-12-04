@@ -7,8 +7,8 @@ test("calendar: a window resize must not close the pop-over while a field in it 
   assert.match(js, /addEventListener\("resize",\s*onPopResize\)/);
   assert.match(js, /function popHasFocus\(\)/);
 });
-test("subject picker: one subject is a subject + level row, suggestions are chips, no native datalist", () => {
-  const js = read("assets/js/app.js"), i = js.indexOf("function subjectPicker"), body = js.slice(i, js.indexOf("function ", i + 30 + 3000));
+test("subject picker: one subject is a subject + stream row, suggestions are chips, no native datalist", () => {   // STD2: the second input is the Stream (Year is its own field)
+  const js = read("assets/js/app.js"), i = js.indexOf("function subjectPicker"), body = js.slice(i, js.indexOf("// Adding exams for a student", i));
   assert.match(body, /msub-one/);
   assert.match(body, /removeAttribute\("list"\)/);
   assert.match(body, /msub-chip/);
@@ -16,7 +16,7 @@ test("subject picker: one subject is a subject + level row, suggestions are chip
 test("the level is no longer hidden under More details on the lesson forms", () => {
   for (const f of ["planner.html", "ledger.html", "calendar.html"]) assert.ok(!/<summary>More details <small>[^<]*level/i.test(read(f)), f);
 });
-test("student edit-lesson form has a level input and saves subject + level together", () => {
-  assert.match(read("student.html"), /id="l-level"/);
+test("student edit-lesson form has Year + Stream inputs and saves subject + stream + year together", () => {
+  assert.match(read("student.html"), /id="l-stream"/); assert.match(read("student.html"), /id="l-year"/);
   assert.match(read("assets/js/student.js"), /lPick\.fields\(\)/);
 });
