@@ -241,7 +241,7 @@
         '<span class="ro-nm"><a class="slink" href="student?id='+r.id+'">'+esc(r.name)+"</a>"+
         (sub?'<span class="ro-sub">'+sub+'</span>':'')+endLine(r)+'</span></div></td>'+
       '<td data-label="Parent">'+(r.recipient_name?esc(r.recipient_name):'<span class="muted">—</span>')+"</td>"+
-      '<td data-label="Level">'+(r.level?'<span class="ro-lvl">'+esc(r.level)+'</span>':'<span class="muted">—</span>')+"</td>"+
+      '<td data-label="Year">'+(r.level?'<span class="ro-lvl">'+esc(r.level)+'</span>':'<span class="muted">—</span>')+"</td>"+
       '<td data-label="Contact">'+(r.contact?esc(r.contact):'<span class="muted">—</span>')+"</td>"+
       '<td class="acts"><div class="rm"><button class="rmore" type="button" aria-label="Actions for '+esc(r.name)+'" aria-haspopup="true">⋯</button>'+
         '<div class="rm-menu" role="menu">'+acts+'</div></div></td></tr>';
@@ -278,7 +278,7 @@
       if(s.level&&lvl.indexOf(s.level)<0)lvl.push(s.level);
       if(s.recipient_name&&par.indexOf(s.recipient_name)<0)par.push(s.recipient_name);
     });
-    fillOpt("s-level",lvl.sort(),"All levels");
+    fillOpt("s-level",lvl.sort(),"All years");
     fillOpt("s-parent",par.sort(),"All parents");
   }
   function clearStuFilters(){

@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Student · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=375">
+<link rel="stylesheet" href="assets/css/app.css?v=376">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   /* borderless header meta strip */
@@ -181,7 +181,7 @@
     .client .sp-top{align-items:center}
   }
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=375">
+<link rel="stylesheet" href="assets/css/dark.css?v=376">
 </head>
 <body>
 <div id="view">
@@ -284,7 +284,7 @@
         <input id="e-name" data-req type="text" placeholder="">
       </div>
       <div class="field">
-        <label for="e-level">Level <span class="opt">Optional</span></label>
+        <label for="e-level">Year <span class="opt">Optional</span></label>
         <input id="e-level" type="text" placeholder="e.g. Sec 3">
         <span class="fhint">Just the year. G1, G2 or G3 is set per subject, on their weekly lesson.</span>
       </div>
@@ -334,8 +334,9 @@
     <div class="modal card">
       <h2 id="l-title">Edit lesson</h2>
       <div class="field"><label for="l-date">Date</label><input id="l-date" type="date"></div>
+      <div class="field"><label for="l-year">Year <span class="opt">Optional</span></label><input id="l-year" type="text" maxlength="40" placeholder="e.g. Sec 3" data-autofill></div>
       <div class="field"><label for="l-subject">Subject</label><input id="l-subject" list="l-dl-subject" type="text" placeholder="e.g. Math"><datalist id="l-dl-subject"></datalist></div>
-      <div class="field" style="display:none"><label for="l-level">Subject level</label><input id="l-level" type="text" placeholder="e.g. G3"></div>
+      <div class="field" style="display:none"><label for="l-stream">Stream</label><input id="l-stream" type="text" maxlength="20" placeholder="e.g. G3"></div>
       <div class="row2">
         <div class="field"><label for="l-amount" id="l-amount-lbl">Amount (S$)</label><input id="l-amount" type="number" step="0.01" min="0"></div>
         <div class="field"><label>Payment</label>
@@ -424,9 +425,10 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=375"></script>
-<script src="assets/js/supabase.js?v=375"></script>
-<script src="assets/js/app.js?v=375"></script>
-<script src="assets/js/student.js?v=375"></script>
+<script src="assets/js/config.js?v=376"></script>
+<script src="assets/js/supabase.js?v=376"></script>
+<script src="assets/js/stream-core.js?v=376"></script>
+<script src="assets/js/app.js?v=376"></script>
+<script src="assets/js/student.js?v=376"></script>
 </body>
 </html>
