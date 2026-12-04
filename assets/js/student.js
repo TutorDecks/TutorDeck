@@ -200,12 +200,19 @@
     if(!TL.isOwed(l)){ box.innerHTML='<span class="muted">Not due yet</span>'; return; }
     box.innerHTML='<a class="btn" id="l-markpaid" href="ledger?pay='+encodeURIComponent(l.id)+'&back='+encodeURIComponent("student?id="+sid)+'">Mark paid</a>';
   }
+  var lPick=null;   // TL.subjectPicker on the edit-lesson form (subject + level, same as the planner)
+  function fillLessonSubjects(){
+    var el=$("l-dl-subject");if(!el)return;var u=[];
+    lessons.concat(slots||[]).forEach(function(x){TL.subjectsOf({subject:x.subject}).forEach(function(s){if(s.name&&u.indexOf(s.name)<0)u.push(s.name);});});
+    el.innerHTML=u.sort().map(function(n){return '<option value="'+String(n).replace(/"/g,"&quot;")+'">';}).join("");
+  }
   function openLesson(id){
     var l=lessons.filter(function(x){return x.id===id;})[0];if(!l)return;
     lessonId=id;
     var cancelled=l.status==="cancelled";
     $("l-title").textContent="Edit lesson · "+prettyDate(l.lesson_date);
-    $("l-date").value=l.lesson_date||"";$("l-subject").value=l.subject||"";
+    $("l-date").value=l.lesson_date||"";$("l-subject").value=l.subject||"";$("l-level").value=l.level||"";
+    if(lPick){fillLessonSubjects();lPick.load(l.subject,l.level);}
     // l.amount is already normalized to the compensation for a cancelled lesson, so this
     // field doubles as the compensation editor here — no separate UI needed.
     $("l-amount").value=(l.amount!=null?l.amount:"");renderLessonPay(l);
@@ -222,7 +229,7 @@
     var date=$("l-date").value,msg=$("l-msg");
     if(!date){msg.textContent="Set a date.";msg.className="msg err";return;}
     var val=Number($("l-amount").value)||0;
-    var fields={lesson_date:date,subject:$("l-subject").value.trim()||null};   // payment is recorded with Mark paid
+    var fields=Object.assign({lesson_date:date},lPick?lPick.fields():{subject:$("l-subject").value.trim()||null});   // subject + level (one or several); payment is recorded with Mark paid
     if(l.status==="cancelled") fields.compensation=val>0?val:null;
     else fields.amount=val;
     var b=$("l-save");b.disabled=true;
@@ -513,6 +520,7 @@
   }
 
   function init(user){
+    if($("l-subject")&&$("l-level"))lPick=TL.subjectPicker($("l-subject"),$("l-level"));
     userId=user.id;
     $("n-cancel").addEventListener("click",closeNotes);
     $("n-modal").addEventListener("click",function(e){if(e.target===$("n-modal"))closeNotes();});

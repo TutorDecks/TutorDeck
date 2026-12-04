@@ -639,6 +639,12 @@
   function hidePopover(){ var p=$("cal-pop"); if(p) p.style.display="none"; var pbd=$("cal-pop-bd"); if(pbd) pbd.classList.remove("on"); popNode=null; }
   // After any write, the visible range (and whichever month a lesson may have moved
   // into/out of) needs fresh data — simplest correct fix is to drop the whole cache.
+  function popHasFocus(){ var p=$("cal-pop"), a=document.activeElement; return !!(p && a && a!==document.body && p.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+  function onPopResize(){
+    var p=$("cal-pop"); if(!p || p.style.display==="none") return;
+    if(popHasFocus()){ if(popNode && document.body.contains(popNode)) positionPopover(popNode); try{ document.activeElement.scrollIntoView({block:"nearest"}); }catch(e){} return; }
+    hidePopover();
+  }
   function refreshAfterMutation(){ hidePopover(); lessonCache={}; ensureData(); }
   function confirmBox(msg, opts){   // → the app-wide dialog (TL.confirm); kept so existing calls read the same
     opts=opts||{};
@@ -774,8 +780,13 @@
       if(caPick)caPick.reset();
     }
   }
+  function fillCaSubjects(){
+    var el=$("ca-dl-subject"); if(!el) return; var u=[];
+    (slots||[]).forEach(function(s){ TL.subjectsOf({subject:s.subject}).forEach(function(x){ if(x.name&&u.indexOf(x.name)<0) u.push(x.name); }); });
+    el.innerHTML=u.sort().map(function(n){ return '<option value="'+esc(n)+'">'; }).join("");
+  }
   function openAdd(prefill){
-    prefill=prefill||{};
+    prefill=prefill||{}; fillCaSubjects();
     $("ca-student").innerHTML=studentOpts();
     $("ca-date").value=prefill.date||iso(new Date());
     $("ca-start").value=prefill.start||"16:00";
@@ -1481,7 +1492,9 @@
     // document listener below, which closes it on any outside click.
     $("cal-pop").addEventListener("click", function(e){ e.stopPropagation(); });
     document.addEventListener("click", hidePopover);
-    window.addEventListener("resize", hidePopover);
+    // Phone keyboards resize the window. Typing in the cancel / postpone form must not close it (that lost the
+    // compensation: the pop-up vanished and nothing was saved); a form with a focused field stays and just re-places.
+    window.addEventListener("resize", onPopResize);
     if(window.TL && TL.promotePastLessons) TL.promotePastLessons();
 
     Promise.resolve(ensureData()).then(showTips);
