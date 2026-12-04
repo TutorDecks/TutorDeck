@@ -112,6 +112,34 @@
     return join([p.stream, cut(p.subject, room)]);
   }
 
+  // ---- markup: one builder for every screen that SHOWS a class (owner feedback: several subjects must look like one) --------
+  // Each subject is followed by its OWN stream pill; the year follows once, in grey. Single and several subjects share the
+  // same pieces, so they cannot drift apart:
+  //   <span class="cls-one"><span class="cls-sub">Maths</span> <span class="cls-pill">G2</span></span> … <span class="cls-yr">Sec 2</span>
+  // opts: phone (short year S2), noYear, noStream (subject names only, e.g. a table with its own Stream column), plain (no bold),
+  //       esc (override), streamOnly (just the pills, same order, a muted dash for a subject with none).
+  function escHtml(v) { return s(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function pill(st) { return '<span class="cls-pill">' + escHtml(st) + '</span>'; }
+  function classHtml(row, student, opts) {
+    opts = opts || {};
+    var p = classParts(row, student), subs = p.subjects, one = [], out = [], y;
+    if (opts.streamOnly) {
+      var pills = subs.map(function (u) { return u.stream ? pill(u.stream) : '<span class="muted">—</span>'; });
+      if (!pills.length && p.stream) pills = [pill(p.stream)];
+      return pills.join(" ");
+    }
+    subs.forEach(function (u) {
+      var name = '<span class="' + (opts.plain ? "cls-nm" : "cls-sub") + '">' + escHtml(u.name) + '</span>';
+      one.push('<span class="cls-one">' + name + (u.stream && !opts.noStream ? " " + pill(u.stream) : "") + '</span>');
+    });
+    if (!subs.length && p.stream && !opts.noStream) one.push('<span class="cls-one">' + pill(p.stream) + '</span>');
+    if (opts.noStream && one.length > 1) one = [one.join('<span class="cls-sep">,</span> ')];   // names only: a grey comma keeps them apart
+    out = out.concat(one);
+    y = opts.phone ? shortYear(p.year) : p.year;
+    if (y && !opts.noYear) out.push('<span class="cls-yr">' + escHtml(y) + '</span>');
+    return out.join(" ");
+  }
+
   // ---- invoice / ledger line (owner decision D1): "Maths G2 · Sec 2", "A-Math G2, E-Math G3 · Sec 4" -----------------
   // rows: lessons (or slots); student: {level}. Built from the fields; an old row that still has "G2" in its text
   // gives the same line as a migrated one, and the stream is never printed twice.
@@ -197,7 +225,7 @@
     DEFAULTS: DEFAULTS, MAX: MAX,
     cleanStream: cleanStream, cleanYear: cleanYear, cleanSubject: cleanSubject, isCode: isCode,
     splitSubject: splitSubject, splitLevel: splitLevel, yearOnly: yearOnly,
-    subjectsOf: subjectsOf, classParts: classParts, classLabel: classLabel, shortYear: shortYear, invoiceLine: invoiceLine,
+    subjectsOf: subjectsOf, classParts: classParts, classLabel: classLabel, classHtml: classHtml, shortYear: shortYear, invoiceLine: invoiceLine,
     subjectFields: subjectFields, foldStream: foldStream, prepareWrite: prepareWrite,
     isMissingStreamError: isMissingStreamError, createGuard: createGuard
   };

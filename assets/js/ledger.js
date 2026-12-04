@@ -30,7 +30,10 @@
   // Year · Stream · Subject of a lesson row (stream-core.js; old rows that hold "G2" in the text read the same).
   function studentOf(id){ for(var i=0;i<students.length;i++) if(String(students[i].id)===String(id)) return students[i]; return null; }
   // Records table "Subject" cell: the subject name, with the year in grey after it (the stream has its own column).
-  function recSubject(l){ var p=lp(l); if(!p.subject&&!p.year) return '<span class="muted">—</span>'; return (p.subject?esc(p.subject):'<span class="muted">—</span>')+(p.year?' <span class="cls-yr">'+esc(p.year)+'</span>':''); }
+  // Records table: Subject column = the name(s) + the year once in grey; Stream column = the pill(s), same order, same style for one or several subjects.
+  function recSubject(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true}); return h||'<span class="muted">—</span>'; }
+  function recStream(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{streamOnly:true}); return h||'<span class="muted">—</span>'; }
+  function rowSub(l){ return TL.streams.classHtml(l,{level:levelById[l.student_id]},{noYear:true,plain:true}); }   // unpaid list: subject + its own pill
   function lp(l){ return TL.classParts(l,{level:levelById[l.student_id]}); }
   // A new lesson from a weekly slot: copies subject, stream and level (the year; the student's year if the slot has none).
   function lessonFromSlot(s,di){
@@ -171,8 +174,8 @@
       var age=ageTag(daysSince(rows[0].lesson_date));
       var inner=rows.map(function(l){var d=daysSince(l.lesson_date);
         var label=l.status==="cancelled"
-          ?'<span class="muted">Cancellation fee'+(l.subject?" · "+esc(l.subject):"")+'</span>'
-          :(l.subject?esc(l.subject):'<span class="muted">lesson</span>');
+          ?'<span class="muted">Cancellation fee'+(rowSub(l)?" · ":"")+'</span>'+rowSub(l)
+          :(rowSub(l)||'<span class="muted">lesson</span>');
         return '<div class="lrow"><input type="checkbox" class="lchk" data-lsel="'+l.id+'"'+(selectedLessons[l.id]?" checked":"")+'><span class="lwhen">'+prettyDate(l.lesson_date)+(d>=14?' <span class="agedot" title="'+d+' days unpaid">•</span>':"")+"</span><span>"+label+'</span><span class="lamt">'+TL.sgd(l.amount)+'</span><button class="mark lite" data-pay="'+l.id+'">Mark paid</button></div>';}).join("");
       var selBtn=selIds.length?'<button class="mark lite" data-invsel="'+id+'::'+selIds.join(",")+'">Invoice '+selIds.length+' selected</button><button class="mark" data-paysel="'+selIds.join(",")+'">Mark '+selIds.length+' selected paid</button>':"";
       return '<div class="card group collapsed"><div class="group-head" data-grp="'+id+'"><span class="gsel"><input type="checkbox" data-sel="'+id+'" title="Select all lessons for this student"><span class="gname"><a class="snl" href="student?id='+id+'">'+esc(nameById[id]||"—")+'</a></span>'+age+'<span class="grp-caret" aria-hidden="true">›</span></span><span class="right"><span class="gsum">'+TL.sgd(sum)+'</span><button class="mark lite" data-remind="'+id+'">Remind</button><button class="mark lite'+(sentKnown&&!sentFor(rows)?' need':'')+'" data-inv="'+id+'">'+(!sentKnown?'Invoice':(sentFor(rows)?'Resend invoice':'Send invoice'))+'</button>'+selBtn+'<button class="mark" data-payall="'+lessonIds.join(",")+'">Mark all paid</button></span></div>'+inner+'</div>';
@@ -460,7 +463,7 @@
       var cancelBtn=l.status==="cancelled"
         ? '<button class="tact" data-restore="'+l.id+'">Restore</button>'
         : '<button class="tact warn" data-cancel="'+l.id+'">Cancel</button>';
-      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+(lp(l).stream?'<span class="cls-pill">'+esc(lp(l).stream)+'</span>':'<span class="muted">—</span>')+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
+      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+recStream(l)+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-edit="'+l.id+'">Edit</button>'+cancelBtn+'<button class="tact del" data-delete="'+l.id+'">Delete</button></td></tr>';
     }).join("")
       // every row is newer than today (or filters hid it) — today belongs at the bottom
@@ -497,7 +500,7 @@
     $("rd-sub").textContent=recDate(l.lesson_date)+(time?" · "+time:"");
     var amt=$("rd-amt"); amt.textContent=TL.sgd(l.amount);
     amt.className="owe-total"+(l.paid?" paid":((canc||sched||!(l.amount>0))?" plain":""));
-    var lpp=lp(l), items=[["Year",lpp.year?esc(lpp.year):"—"],["Stream",lpp.stream?esc(lpp.stream):"—"],["Subject",lpp.subject?esc(lpp.subject):"—"]];
+    var lpp=lp(l), items=[["Year",lpp.year?esc(lpp.year):"—"],["Stream",recStream(l)],["Subject",TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true,noYear:true,plain:true})||"—"]];
     if(canc)items.push(["Compensation",TL.sgd(l.amount)]);
     items.push(["Status",tag]);
     if(l.charge_note && !(Number(l.amount)>0)) items.push(["Why no charge",esc(l.charge_note)]);

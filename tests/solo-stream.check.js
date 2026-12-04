@@ -108,7 +108,7 @@ const writes = (page, t, m) => page.evaluate(([t, m]) => window.__writes.filter(
         const sels = await page.evaluate(() => window.__sel.filter((s) => s.t === "recurring_slots").map((s) => s.cols));
         ok(sels.length >= 1 && (world === "present" ? sels.every((c) => /stream/.test(c)) : sels.some((c) => /stream/.test(c)) && sels.some((c) => !/stream/.test(c))), tag + "planner asks for stream, and without it once the database says it is missing (" + sels.length + " selects)");
         const slotTxt = await page.locator(".slot .subj").first().innerText();
-        ok(/A-Math/.test(slotTxt) && count(slotTxt, "G3") === 1 && /Sec 3/.test(slotTxt), tag + "slot tile reads A-Math · G3 · Sec 3, stream once: " + JSON.stringify(slotTxt));
+        ok(/A-Math/.test(slotTxt) && count(slotTxt, "G3") === 1 && /S(ec )?3/.test(slotTxt), tag + "slot tile reads A-Math, a G3 pill, the year (short on a phone), stream once: " + JSON.stringify(slotTxt));
         ok(await page.locator(".slot .subj .cls-pill").first().innerText() === "G3", tag + "the stream is a pill");
         // open the add form
         await page.evaluate(() => document.getElementById("add-btn").click()); await page.waitForSelector("#m-year", { state: "visible" });
@@ -163,7 +163,7 @@ const writes = (page, t, m) => page.evaluate(([t, m]) => window.__writes.filter(
         const tiles = await page.locator(".ce-s").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
         ok(tiles.length > 0 && tiles.every((t) => !/G[1-3].*G[1-3]/.test(t)), tag + "no tile shows a stream twice (" + tiles.length + " tiles)");
         const a = tiles.find((t) => /A-Math/.test(t));
-        if (phone) ok(a === "S3 · G3 · A-Math", tag + "phone tile is the short one-liner 'S3 · G3 · A-Math': " + JSON.stringify(a));
+        if (phone) ok(a === "A-Math G3 S3", tag + "phone tile: subject, its stream pill, short year 'A-Math G3 S3' (same pieces as desktop): " + JSON.stringify(a));
         else {
           ok(a === "A-Math G3 Sec 3", tag + "desktop tile: subject, stream pill, year: " + JSON.stringify(a));
           ok(await page.locator(".ce-s .cls-pill").count() > 0, tag + "desktop tile has the stream pill");

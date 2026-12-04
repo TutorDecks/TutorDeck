@@ -20,13 +20,13 @@
   function hhmm2(min){ return pad(Math.floor(min/60))+":"+pad(min%60); }
   // Year · Stream · Subject for a block (stream-core.js decides; old rows that still hold "G2" in level/subject read the same).
   function clsRow(b){ return { subject:b.subject, level:b.level, stream:b.stream }; }
+  function clsHtml(b, o){ return TL.streams.classHtml(clsRow(b), { level:b.stuLevel }, o); }   // subject + its own stream pill(s) + year once
   function clsLabel(b, mode){ return TL.classLabel(clsRow(b), { level:b.stuLevel }, mode); }
   // Tile line, already HTML. Desktop: Subject, a small stream pill, then the year in grey (owner decision D3).
-  // Phone: one short line "S2 · G2 · Maths" (year dropped first when it would not fit; the stream stays).
+  // Phone: the same pieces, with the year short ("S2"); subject + pill pairs wrap between subjects, never inside one.
+  function phoneW(){ return !!(window.matchMedia && window.matchMedia("(max-width:820px)").matches); }
   function tileSub(b){
-    if(window.matchMedia && window.matchMedia("(max-width:820px)").matches){ var t=clsLabel(b,"phone"); return t?esc(t):""; }
-    var p=TL.classParts(clsRow(b),{ level:b.stuLevel });
-    return [p.subject?'<span class="cls-sub">'+esc(p.subject)+'</span>':"", p.stream?'<span class="cls-pill">'+esc(p.stream)+'</span>':"", p.year?'<span class="cls-yr">'+esc(p.year)+'</span>':""].filter(Boolean).join(" ");
+    return clsHtml(b,{ phone:phoneW() });
   }
   // The year a new lesson carries (decision D2: a frozen copy). The slot's own, else the student's year now. Never a stream code.
   function slotYear(b){ return TL.streams.splitLevel(b.level).year||TL.streams.yearOnly(b.stuLevel)||null; }
@@ -407,12 +407,12 @@
       if(ex.length) html+='<div class="ag-ex">'+ex.map(examChipHTML).join("")+'</div>';
       if(!rows.length) html+='<div class="ag-none">No lessons</div>';
       else html+='<div class="ag-list">'+rows.map(function(b){
-        var sub=[clsLabel(b,"auto"),b.location].filter(Boolean).join(" · "), tag=STATE_TAG[b.state]||"";
+        var sub=[clsHtml(b,{phone:phoneW()}),b.location?esc(b.location):""].filter(Boolean).join(" · "), tag=STATE_TAG[b.state]||"";
         return '<button type="button" class="ag-row is-'+b.state+(b.clash?' is-clash':'')+'" data-ev="'+esc(String(b.id))+'">'+
           '<span class="ag-t"><b>'+hhmm2(b.startMin)+'</b><small>'+durLabel(b.endMin-b.startMin)+'</small></span>'+
           '<span class="ag-bar"></span>'+
           '<span class="ag-main"><span class="ag-n">'+esc(b.name)+(b.adhoc?' ✦':'')+(b.postponed?' ↻':'')+'</span>'+
-          (sub?'<span class="ag-s">'+esc(sub)+'</span>':'')+'</span>'+
+          (sub?'<span class="ag-s">'+sub+'</span>':'')+'</span>'+
           (b.clash?'<span class="ag-tag clash">Clash</span>':(tag?'<span class="ag-tag">'+tag+'</span>':''))+'</button>';
       }).join("")+'</div>';
       html+='</section>';
@@ -538,10 +538,10 @@
     if(b.state==="paid" && b.kind==="lesson" && !(Number(b.amount)>0)) label=["No charge","#F1EFEA","var(--muted)"];
     var dt=new Date(b.dateISO+"T00:00:00");
     var when=DAY[(dt.getDay()+6)%7]+" "+dt.getDate()+" "+MON[dt.getMonth()]+" · "+hhmm2(b.startMin)+"–"+hhmm2(b.endMin);
-    var sub=clsLabel(b,"long"), cv=!!(window.TL&&TL.isClient&&TL.isClient());
+    var sub=clsHtml(b,{}), cv=!!(window.TL&&TL.isClient&&TL.isClient());
     pop.innerHTML='<span class="cp-x" id="cp-x">×</span><h4>'+esc(b.name)+'</h4>'+
       '<div class="cp-row">'+esc(when)+'</div>'+
-      (sub?'<div class="cp-row"><b>'+esc(sub)+'</b></div>':'')+
+      (sub?'<div class="cp-row">'+sub+'</div>':'')+
       (b.location?'<div class="cp-row">◍ <b>'+esc(b.location)+'</b></div>':'')+
       (b.kind==="lesson"&&b.amount!=null&&!cv?'<div class="cp-row">'+(b.state==="cancel"?"Compensation":"Amount")+' <b>'+TL.sgd(b.amount)+'</b></div>':'')+
       (b.clash?'<div class="cp-row" style="color:var(--owed);font-weight:700">⚠ Overlaps another lesson</div>':'')+
