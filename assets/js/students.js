@@ -103,6 +103,94 @@
     load();
   }
 
+
+  // ---------- move up a year (solo, manual, opt-in) ----------
+  // Preview first; ONE confirm. Only students.level changes (and students.end_date for "Mark finished").
+  // Past lessons/invoices keep the level they carry; recurring_slots are not touched. No database change needed.
+  var muRows=[];
+  function muMovable(r){return r.plan.status==="next";}
+  function muDate(){return ($("mu-date").value||"").trim();}
+  function muDateOk(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(new Date(d+"T00:00:00"))&&d<=TL.todayISO();}
+  function openMoveUp(open){
+    $("mu-modal").classList.toggle("on",open);
+    $("mu-msg").textContent="";$("mu-msg").className="msg";
+    if(!open)return;
+    var today=TL.todayISO(), last=TL.store.get("moveup_last");
+    $("mu-date").max=today; $("mu-date").value=today;
+    $("mu-datehint").textContent=(last&&/^\d{4}-\d{2}-\d{2}$/.test(last)?"You last moved students up on "+fmtD(last)+". ":"")+
+      "Used as the last lesson day for anyone you mark as finished. Level changes apply as soon as you confirm.";
+    muRows=students.filter(isActive).map(function(s){
+      var plan=TDYearLadder.nextYear(s.level);
+      return {id:s.id,name:s.name,from:s.level||"",plan:plan,on:plan.status==="next",action:"leave"};
+    });
+    renderMoveUp();
+  }
+  function renderMoveUp(){
+    var list=$("mu-list"), movable=muRows.filter(muMovable);
+    $("mu-allrow").style.display=movable.length?"":"none";
+    $("mu-alltxt").textContent="Select all ("+movable.length+" can move up)";
+    $("mu-all").checked=movable.length>0&&movable.every(function(r){return r.on;});
+    if(!muRows.length){list.innerHTML='<div class="mu-none">No active students to move up.</div>';updateMuSummary();return;}
+    list.innerHTML='<div class="mu-head"><span></span><span>Name</span><span>From</span><span>To</span></div>'+muRows.map(function(r,i){
+      var chk, to, note="";
+      if(muMovable(r)){
+        chk='<label class="mu-chk"><input type="checkbox" data-mu="'+i+'"'+(r.on?" checked":"")+' aria-label="Move up '+esc(r.name)+'"></label>';
+        to='<span class="mu-to">'+esc(r.plan.to)+'</span>';
+      }else{
+        chk='<span class="mu-chk"></span>';
+        note='<small>'+(r.plan.status==="top"?"Top of range · not moved":(r.from?"Level not recognised · not moved":"No level set · not moved"))+'</small>';
+        to='<span class="mu-to"><select data-mu-act="'+i+'" aria-label="What to do with '+esc(r.name)+'">'+
+          [["leave","Leave"],["repeat","Repeat year"],["finish","Mark finished"]].map(function(o){return '<option value="'+o[0]+'"'+(r.action===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></span>';
+      }
+      var from=r.from?esc(r.from):'<span class="muted">—</span>';
+      return '<div class="mu-row'+(muMovable(r)&&!r.on?" off":"")+'">'+chk+'<span class="mu-name">'+esc(r.name)+note+'</span>'+
+        '<span class="mu-ft"><span class="mu-from">'+from+'</span><span class="mu-arrow" aria-hidden="true">→</span>'+to+'</span></div>';
+    }).join("");
+    list.querySelectorAll("[data-mu]").forEach(function(c){c.addEventListener("change",function(){muRows[+c.dataset.mu].on=c.checked;renderMoveUp();});});
+    list.querySelectorAll("[data-mu-act]").forEach(function(sel){sel.addEventListener("change",function(){muRows[+sel.dataset.muAct].action=sel.value;updateMuSummary();});});
+    updateMuSummary();
+  }
+  function muCounts(){
+    var up=muRows.filter(function(r){return muMovable(r)&&r.on;}).length,
+        fin=muRows.filter(function(r){return !muMovable(r)&&r.action==="finish";}).length,
+        keep=muRows.length-up-fin;
+    return {up:up,fin:fin,keep:keep};
+  }
+  function updateMuSummary(){
+    var c=muCounts(), d=muDate(), go=$("mu-go"), bits=[];
+    if(c.up)bits.push("Move up "+c.up);
+    if(c.fin)bits.push("finish "+c.fin);
+    go.textContent=bits.length?bits.join(" · ").replace(/^./,function(m){return m.toUpperCase();}):"Nothing to change";
+    go.disabled=!bits.length;
+    $("mu-sum").innerHTML=muRows.length?('<b>'+c.up+'</b> will move up'+(c.fin?', <b>'+c.fin+'</b> will be marked finished'+(muDateOk(d)?' (last lesson day '+esc(fmtD(d))+')':''):'')+
+      ', <b>'+c.keep+'</b> stay as they are. Weekly lesson slots, past lessons and invoices are not changed.'):'';
+  }
+  async function doMoveUp(){
+    var msg=$("mu-msg"), d=muDate(), c=muCounts();
+    msg.className="msg";msg.textContent="";
+    if(!c.up&&!c.fin)return;
+    if(c.fin&&!muDateOk(d)){msg.textContent="Pick a date that is today or earlier.";msg.className="msg err";return;}
+    $("mu-go").disabled=true;$("mu-cancel").disabled=true;$("mu-go").textContent="Saving…";
+    var failed=[],done=0;
+    for(var i=0;i<muRows.length;i++){
+      var r=muRows[i], q=null;
+      if(muMovable(r)&&r.on) q=window.sb.from("students").update({level:r.plan.to}).eq("id",r.id).eq("level",r.from);
+      else if(!muMovable(r)&&r.action==="finish") q=window.sb.from("students").update({end_date:d}).eq("id",r.id);
+      if(!q)continue;
+      var res=await q;
+      if(res.error)failed.push(r.name+" ("+res.error.message+")"); else done++;
+    }
+    $("mu-cancel").disabled=false;
+    if(done)TL.store.set("moveup_last",TL.todayISO());
+    if(failed.length){
+      msg.textContent="Saved "+done+". Couldn’t update: "+failed.join("; ");msg.className="msg err";
+      await load(); openMoveUp(true); msg.textContent="Saved "+done+". Couldn’t update: "+failed.join("; ");msg.className="msg err";return;
+    }
+    openMoveUp(false);
+    TL.toast("Updated "+done+(done===1?" student":" students")+" ✓","ok");
+    load();
+  }
+
   // ---------- list ----------
   // A student is effectively active only if not discontinued AND their end date (if any) hasn't passed.
   function isActive(s){ return s.active!==false && !TL.isEnded(s.end_date); }
@@ -240,6 +328,7 @@
     renderRoster();
     guideStart();
     deepEdit();
+    if(TL.coach&&$("mu-btn"))TL.coach("moveup",$("mu-btn"),"<b>New: Move up a year.</b> When the school year changes, bump your students up in one go. You see a preview first.");
   }
   // students?edit=<id>&focus=contact (from Home's "Get paid faster"): open that student's form at the WhatsApp number.
   var deepDone=false;
@@ -278,6 +367,12 @@
     $("m-save").addEventListener("click",save);
     TL.wirePostal("m-postal-btn","m-location","m-postal-msg");
     $("m-name").addEventListener("keydown",function(e){if(e.key==="Enter")save();});
+    $("mu-btn").addEventListener("click",function(){openMoveUp(true);});
+    $("mu-cancel").addEventListener("click",function(){openMoveUp(false);});
+    $("mu-modal").addEventListener("click",function(e){if(e.target===$("mu-modal"))openMoveUp(false);});
+    $("mu-go").addEventListener("click",doMoveUp);
+    $("mu-date").addEventListener("input",updateMuSummary);
+    $("mu-all").addEventListener("change",function(){var on=$("mu-all").checked;muRows.forEach(function(r){if(muMovable(r))r.on=on;});renderMoveUp();});
     $("mg-cancel").addEventListener("click",function(){openMerge(false);});
     $("merge-modal").addEventListener("click",function(e){if(e.target===$("merge-modal"))openMerge(false);});
     $("mg-save").addEventListener("click",doMerge);
