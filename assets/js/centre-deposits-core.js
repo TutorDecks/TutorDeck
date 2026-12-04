@@ -39,7 +39,7 @@
     if (r.state === "unpaid") return who + money(r.short_cents) + " to collect" + (r.invoice_number ? " · " + r.invoice_number : "");
     if (r.state === "draft") return who + "Invoice not issued yet";
     if (r.state === "waived") return who + money(r.waived_cents) + " waived";
-    if (r.state === "discarded") return who + "Draft discarded · raised again in the next Invoice run";
+    if (r.state === "discarded") return who + "Draft discarded · raised again in the next Invoice run" + (r.was_household_name && r.household_name ? ", under " + r.household_name + " (was " + r.was_household_name + ")" : "");
     if (r.state === "refunded") return who + "Refunded to the family · nothing to collect";
     if (r.state === "settled") return who + "Used up · nothing to collect";
     return who;

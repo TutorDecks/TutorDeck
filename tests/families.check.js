@@ -39,6 +39,7 @@ function override(cfg) {
       if (!/^family_/.test(nm)) return rpc(nm, a);
       if (cfg.error) return res(null, cfg.error);
       if (nm === "family_hints") return res({ today: TODAY, hints: hints().map((h) => ({ key: h.key, phone_end: h.phone_end, families: h.ids.map((i) => ({ id: i, name: byId(i).name, students: byId(i).students.map((s) => s.name) })) })) });
+      if (nm === "family_set_billing_contacts") { var bf = byId(a.p_household); if (!bf) return res(null, "NOT_FOUND"); bf.g.forEach((g) => { g.billing_contact = a.p_guardians.indexOf(g.id) >= 0; }); return res({ household_id: bf.id, changed: 1, guardians: [] }); }
       if (nm === "family_dismiss_hint") { DISMISSED.push(a.p_key); return res({ dismissed: true }); }
       if (nm === "family_list") { var q = (a.p_q || "").toLowerCase(), hs = hints(), m = F.filter((f) => f.merged || f.students.length).filter((f) => !q || (f.name + f.students.map((s) => s.name).join(" ") + f.g.map((g) => g.name + g.phone).join(" ")).toLowerCase().includes(q));
         return res({ org_id: "c1", today: TODAY, page: 1, size: a.p_size, total: m.length, hints: hs.length, rows: m.map((f) => ({ id: f.id, name: f.name, students: f.students, guardian_name: (f.g[0] || {}).name, guardian_phone: (f.g[0] || {}).phone, guardians: f.g.length, possibly_same: hs.some((h) => h.ids.indexOf(f.id) >= 0), merged_into: f.merged, merged_into_name: f.merged ? byId(f.merged).name : null })) }); }
@@ -188,6 +189,25 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     ok(/Enter an amount/.test(await page.locator("#fm-dm").innerText()), "a bad amount is caught"); await page.fill("#fm-amt", "10"); await page.click("#fm-dok"); await dlgClosed(page);
     const tr = (await calls(page, "family_transfer_credit"))[0]; ok(tr.p_cents === 1000 && tr.p_to === "hC" && tr.p_reason === "Paid for the wrong child", "the credit move sends cents and the reason");
     await ctx.close(); }
+  // B14-FIX F3 + F6: billing contacts from the Families card; a merged-away family is not offered as a merge target
+  for (const dark of [false, true]) { const tag = "billing + merged picker " + (dark ? "dark" : "light") + ": ";
+    const { ctx, page, errs } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")] }, { phone: true, dark });
+    await page.goto(BASE + "centre-students?id=c1"); await page.waitForSelector(".cs-row"); await page.click("#cs-families"); await page.waitForSelector("#fm-list .cs-row");
+    await page.locator("#fm-list .cs-row", { hasText: "Lim Family" }).click(); await page.waitForSelector("#fm-bill");
+    ok(await page.locator(".fm-bill").count() === 1, tag + "the card shows Mrs Lim as the billing contact");
+    await page.click("#fm-bill"); await page.waitForSelector("#fm-bc input");
+    ok(await page.locator("#fm-bc input").count() === 1 && await page.locator("#fm-bc input").isChecked(), tag + "the dialog lists the contacts, the billing one ticked");
+    await page.locator("#fm-bc input").uncheck(); await page.click("#fm-dok"); await dlgClosed(page);
+    const bc = (await calls(page, "family_set_billing_contacts"))[0]; ok(bc && bc.p_household === "hA" && Array.isArray(bc.p_guardians) && bc.p_guardians.length === 0, tag + "it sends the family and the chosen contacts (none = the first contact)");
+    await page.waitForFunction(() => document.querySelectorAll(".fm-bill").length === 0); ok(true, tag + "the card no longer shows a billing contact");
+    // merge Lim + Tan, then try to merge Ong: Tan (merged away) is not offered
+    await page.click("#fm-merge"); await page.waitForSelector("#fm-dlg .fm-opt"); await page.locator("#fm-dlg .fm-opt", { hasText: "Tan Family" }).click();
+    await page.waitForFunction(() => /Merge .* into/.test(document.querySelector("#fm-dt").textContent)); await page.fill("#fm-reason", "same family"); await page.click("#fm-dok"); await dlgClosed(page);
+    await page.click("#fm-back"); await page.locator("#fm-list .cs-row", { hasText: "Ong Family" }).click(); await page.waitForSelector("#fm-merge"); await page.click("#fm-merge"); await page.waitForSelector("#fm-dlg .fm-opt");
+    const offered = (await page.locator("#fm-dlg .fm-opt").allInnerTexts()).join("|");
+    ok(/Lim Family/.test(offered) && !/Tan Family/.test(offered), tag + "the merge picker offers live families only (" + offered.replace(/\s+/g, " ") + ")");
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tag + "no sideways scroll at 390px");
+    ok(errs.length === 0, tag + "no console errors " + errs.join("|")); await ctx.close(); }
   // migration missing: a plain message, and the page still works
   { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], error: { code: "PGRST202", message: "Could not find the function" } });
     await page.goto(BASE + "centre-students?id=c1"); await page.waitForSelector(".cs-row"); await page.click("#cs-families"); await page.waitForFunction(() => /family_tools/.test(document.querySelector("#fm-body").textContent));

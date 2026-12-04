@@ -55,7 +55,7 @@ end $$;
 create function pg_temp.draft(p_org uuid, p_hh uuid, p_stu uuid, p_total bigint) returns uuid language plpgsql as $$
 declare i uuid := gen_random_uuid();
 begin
-  insert into centre_invoices(id, org_id, kind, household_id, student_id, period_start, period_end) values (i, p_org, 'lesson', p_hh, p_stu, current_date, current_date);
+  insert into centre_invoices(id, org_id, kind, household_id, student_id, period_start, period_end) values (i, p_org, 'lesson', p_hh, p_stu, (date_trunc('month', current_date) - interval '3 months')::date, (date_trunc('month', current_date) - interval '3 months')::date);  -- a past month on purpose: on the 1st of a month 'today' would be the period of every invoice pg_temp.inv makes, and the one-draft-per-month index would refuse it
   insert into centre_invoice_lines(org_id, invoice_id, position, description, qty, unit_cents) values (p_org, i, 1, 'Lessons', 1, p_total);
   update centre_invoices set net_cents = p_total, total_cents = p_total where id = i;
   return i;

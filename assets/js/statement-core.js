@@ -313,7 +313,14 @@
     });
     return out;
   }
-  return { guessMapping: guessMapping, DELIMS: DELIMS, DATE_FORMATS: DATE_FORMATS, AMOUNT_MODES: AMOUNT_MODES, PRESETS: PRESETS, parseCSV: parseCSV, detectDelimiter: detectDelimiter, parseDate: parseDate,
+  // B14-FIX: the title of the "choose invoices" part of a bank line's sheet. "Which family paid?" whenever the amount fits invoices of MORE THAN ONE family (an open invoice whose balance is exactly
+  // the amount, or the invoices already suggested for the line); otherwise "Choose the invoice(s) this pays". The sheet still searches by family or number.
+  function pickTitle(line, openInvoices) {
+    var cents = Math.abs(Number(line && line.cents) || 0), fit = (openInvoices || []).filter(function (v) { return cents > 0 && Number(v.balance_cents) === cents; });
+    var fams = familyGroups(fit).length > 1 || familyGroups(line && line.invoices).length > 1;
+    return fams ? "Which family paid?" : "Choose the invoice(s) this pays";
+  }
+  return { pickTitle: pickTitle, guessMapping: guessMapping, DELIMS: DELIMS, DATE_FORMATS: DATE_FORMATS, AMOUNT_MODES: AMOUNT_MODES, PRESETS: PRESETS, parseCSV: parseCSV, detectDelimiter: detectDelimiter, parseDate: parseDate,
     parseAmount: parseAmount, fmtMoney: fmtMoney, maskDigits: maskDigits, normPayer: normPayer, normRef: normRef, numberPattern: numberPattern, validateMapping: validateMapping,
     applyMapping: applyMapping, familyGroups: familyGroups, summarise: summarise, score: score, colName: colName, dayNo: dayNo };
 });

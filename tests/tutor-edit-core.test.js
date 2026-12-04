@@ -146,3 +146,11 @@ test("B13: the toast says WHICH lessons stay, and why", () => {
   assert.match(E.stopResult({ stopped: 1, stop_from: "2026-12-15", lessons_cancelled: 1, lessons_kept: 7, kept_list: [{ date: "2026-12-14", start: "12:00:00", why: "started" }] }), /7 lessons stay as they are: Mon 14 Dec 12:00 pm \(already started\) and 6 more\./);
   assert.match(E.changeResult({ from: "2026-12-08", lessons_moved: 0, lessons_kept: 2 }), /2 lessons stay as they are \(marked, paid or already started\)\./, "an older answer without the list keeps the old wording");
 });
+
+test("B14-FIX F2: a cancelled lesson that stays is named 'cancelled', a lesson of another tutor 'another tutor's lesson'", () => {
+  assert.equal(E.changeResult({ from: "2026-12-08", lessons_moved: 2, lessons_kept: 1, kept_list: [{ date: "2026-12-08", start: "16:00:00", why: "cancelled" }] }),
+    "Weekly slot changed from Tue 8 Dec. 2 coming lessons were moved. 1 lesson stays as it is: Tue 8 Dec 4:00 pm, cancelled.");
+  assert.match(E.changeResult({ from: "2026-12-08", lessons_moved: 0, lessons_kept: 3, kept_list: [{ date: "2026-12-08", start: "16:00:00", why: "cancelled" }, { date: "2026-12-15", start: "16:00:00", why: "not_yours" }, { date: "2026-12-22", start: "16:00:00", why: "paid" }] }),
+    /3 lessons stay as they are: Tue 8 Dec 4:00 pm \(cancelled\), Tue 15 Dec 4:00 pm \(another tutor's lesson\), Tue 22 Dec 4:00 pm \(already paid\)\./);
+  assert.match(E.stopResult({ stopped: 1, stop_from: "2026-12-15", lessons_cancelled: 1, lessons_kept: 1, kept_list: [{ date: "2026-12-22", start: "09:30:00", why: "cancelled" }] }), /1 coming lesson was cancelled, with no charge to the family\. 1 lesson stays as it is: Tue 22 Dec 9:30 am, cancelled\./);
+});

@@ -279,10 +279,11 @@ select t.ok(pg_temp.audits('tutor_slot_stop') = 1, 'and writes no second audit r
 select pg_temp.settings(:'OWNER', '{"timetable_editing":"tutors_direct","tutors_edit":{"weekly_slots":true,"postpone":true,"cancel":true}}',
                         '{"tutor_edit":{"change_notice_days":7,"stop_notice_days":14,"inside_notice":"request"},"tutors":{"may_contact_parents":"off"}}');
 reset role; select set_config('request.jwt.claims', '', false);
+-- (n = 0: the window today..today+6 is always INSIDE the 7-day notice; n = 2 reached day 7+ on a Thursday or Friday and flipped the test)
 select pg_temp.mkslot('S5', :'A', 4, '11:00', '12:00');
-select pg_temp.mklesson('R1', t.id('S5'), pg_temp.nextwd(4, 2));
-select pg_temp.mklesson('R2', t.id('S5'), pg_temp.nextwd(4, 2) + 7);
-select pg_temp.nextwd(4, 2) as w5 \gset
+select pg_temp.mklesson('R1', t.id('S5'), pg_temp.nextwd(4, 0));
+select pg_temp.mklesson('R2', t.id('S5'), pg_temp.nextwd(4, 0) + 7);
+select pg_temp.nextwd(4, 0) as w5 \gset
 select pg_temp.expect(:'T1', format('select tutor_slot_change(%L, %L, 0, ''11:00'', ''12:00'', ''Clash with school'')', t.id('S5'), :'w5'), 'ok', 'inside the notice with requests allowed: it is accepted as a request') as q1 \gset
 select pg_temp.say(:'q1');
 select t.ok((:'q1'::jsonb->>'requested')::boolean and (:'q1'::jsonb->>'in_notice')::boolean, 'the answer says it is a request, asked inside the notice: ' || :'q1');

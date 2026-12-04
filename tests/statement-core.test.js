@@ -247,3 +247,17 @@ test("B10-FIX F1: invoices group by household_id first, so two families with the
   assert.equal(SCc.familyGroups([{ id: "x", number: "N", household: "Lim Family", balance_cents: 100 }, { id: "y", number: "M", household: "Ong Family", balance_cents: 100 }]).length, 2, "name only (older data) still groups");
   assert.equal(SCc.familyGroups([{ id: "x", number: "N", balance_cents: 100 }, { id: "y", number: "M", balance_cents: 100 }]).length, 1, "no family info at all: one group, as before (the confirm is refused by the database if they differ)");
 });
+
+test("B14-FIX F7: the sheet is titled 'Which family paid?' whenever the amount fits invoices of more than one family, otherwise 'Choose the invoice(s) this pays'", () => {
+  const SCc = require("../assets/js/statement-core.js");
+  const open = [{ id: "a1", number: "INV-1", household: "Aw Family", household_id: "h1", balance_cents: 6000 }, { id: "b1", number: "INV-2", household: "Ben Family", household_id: "h2", balance_cents: 6000 },
+    { id: "c1", number: "INV-3", household: "Cal Family", household_id: "h3", balance_cents: 9000 }, { id: "a2", number: "INV-4", household: "Aw Family", household_id: "h1", balance_cents: 9000 }];
+  assert.equal(SCc.pickTitle({ cents: 6000, invoices: [] }, open), "Which family paid?", "S$60 fits Aw and Ben");
+  assert.equal(SCc.pickTitle({ cents: 9000, invoices: [] }, open), "Which family paid?", "S$90 fits Cal and Aw");
+  assert.equal(SCc.pickTitle({ cents: 7500, invoices: [] }, open), "Choose the invoice(s) this pays", "nothing fits exactly");
+  assert.equal(SCc.pickTitle({ cents: 6000, invoices: [] }, [open[0], open[3]]), "Choose the invoice(s) this pays", "one family only");
+  assert.equal(SCc.pickTitle({ cents: 9000, invoices: [] }, [open[2]]), "Choose the invoice(s) this pays", "one invoice");
+  assert.equal(SCc.pickTitle({ cents: 7500, invoices: [open[0], open[1]] }, []), "Which family paid?", "the suggestion already spans two families");
+  assert.equal(SCc.pickTitle({ cents: 6000 }, null), "Choose the invoice(s) this pays", "no data: the plain title");
+  assert.equal(SCc.pickTitle({ cents: 0 }, [{ ...open[0], balance_cents: 0 }, { ...open[1], balance_cents: 0 }]), "Choose the invoice(s) this pays", "a zero amount fits nothing");
+});
