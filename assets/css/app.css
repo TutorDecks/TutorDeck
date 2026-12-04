@@ -1,5 +1,5 @@
-/* v369 */
-/* v369 */
+/* v372 */
+/* v372 */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 /* =====================================================================
    TutorDeck — house style (v150)
@@ -885,6 +885,14 @@ html.is-offline .btn-primary,html.is-offline .btn-gold,html.is-offline .cp-btn.p
 .msub-x{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-size:20px;flex:0 0 32px}
 .msub-x:hover{background:var(--bg);color:var(--owed)}
 .msub .msub-add{margin-top:6px}
+.msub-one{margin-top:6px}
+.msub-one .msub-g{flex:0 0 112px}
+.msub-sug{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.msub-chip{all:unset;box-sizing:border-box;cursor:pointer;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:600;color:var(--ink);background:#FFFFFF;touch-action:manipulation}
+.msub-chip:hover{background:var(--bg)}
+.msub-chip[aria-pressed="true"]{border-color:var(--ink);background:var(--bg)}
+.msub-chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.msub-sep{width:1px;height:20px;background:var(--line);margin:0 2px}
 .ns-group{border:1px solid var(--line);border-radius:10px;padding:10px 12px 2px;margin-bottom:10px}
 .ns-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .ns-head b{font-size:14px;color:var(--ink)}

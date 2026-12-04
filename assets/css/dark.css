@@ -312,6 +312,11 @@ html[data-theme="dark"] .inv-msg-foot a{color:var(--navy)}
 html[data-theme="dark"] .inv-msg-text{border:1px solid transparent;outline:none;background:#252D39;color:var(--ink)}
 html[data-theme="dark"] .msub-x{color:var(--muted)}
 html[data-theme="dark"] .msub-x:hover{background:var(--bg);color:var(--owed)}
+html[data-theme="dark"] .msub-chip{border:1px solid var(--line);color:var(--ink);background:#172235}
+html[data-theme="dark"] .msub-chip:hover{background:var(--bg)}
+html[data-theme="dark"] .msub-chip[aria-pressed="true"]{border-color:var(--ink);background:var(--bg)}
+html[data-theme="dark"] .msub-chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+html[data-theme="dark"] .msub-sep{background:var(--line)}
 html[data-theme="dark"] .ns-group{border:1px solid var(--line)}
 html[data-theme="dark"] .ns-head b{color:var(--ink)}
 html[data-theme="dark"] .tr-sn{color:var(--muted)}
