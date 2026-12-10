@@ -311,7 +311,17 @@ if [ "$FDEFS_BEFORE_STD3" != "$(fdefs)" ]; then echo "FAIL: undoing std3_centre 
 echo "PASS undoing std3_centre puts every function back exactly"
 $P -f db/migration_std3_centre_down.sql                     # safe to run twice
 $P -f db/migration_std3_centre.sql                          # and again: the shipped state
+FDEFS_BEFORE_REV1=$(fdefs)
+$P -f db/migration_rev1_revenue.sql                         # REV1 (LAST link): centre_revenue(), the owner's revenue screen (read-only; one function)
+$P -f db/migration_rev1_revenue.sql                         # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/rev1_revenue_test.sql
+$P -f db/migration_rev1_revenue_down.sql
+if [ "$FDEFS_BEFORE_REV1" != "$(fdefs)" ]; then echo "FAIL: undoing rev1_revenue did not put every function back exactly"; exit 1; fi
+echo "PASS undoing rev1_revenue puts every function back exactly"
+$P -f db/migration_rev1_revenue_down.sql                    # safe to run twice
+$P -f db/migration_rev1_revenue.sql                         # and again: the shipped state
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
+$P -f db/migration_rev1_revenue_down.sql
 $P -f db/migration_std3_centre_down.sql
 $P -f db/migration_year_stream_down.sql
 $P -f db/migration_b14_fix_down.sql
@@ -326,7 +336,7 @@ $P -f db/migration_b9_fix_down.sql
 $P -f db/migration_b9_set_down.sql
 $P -f db/migration_b8_fix_down.sql
 if [ "$FDEFS_BEFORE" != "$(fdefs)" ]; then echo "FAIL: undoing b9 + b8_fix did not put every function back exactly"; exit 1; fi
-echo "PASS undoing std3_centre, year_stream, b14_fix, b13_fix, family_tools, leave_centre, tutor_edit_slots, whatsapp, b10_fix, ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
+echo "PASS undoing rev1_revenue, std3_centre, year_stream, b14_fix, b13_fix, family_tools, leave_centre, tutor_edit_slots, whatsapp, b10_fix, ux2_export, b9_fix, b9_set and b8_fix in reverse puts every function back exactly"
 # undo in reverse, twice each (safe to run twice), then the whole set again, then undo again: undo + re-apply are proven on the shipped state
 for round in 1 2; do
   for m in org_export tutor_own_pay past_lessons tutor_link_propose makeup_credits invoice_email statement_matching centre_tutor_pay import; do $P -f db/migration_${m}_down.sql; $P -f db/migration_${m}_down.sql; done

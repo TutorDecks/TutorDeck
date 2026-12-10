@@ -123,7 +123,9 @@ test("staff see only the tabs their permissions allow; Home is always there", ()
   assert.deepStrictEqual(labels(["manage_timetable"]), ["Home", "Timetable", "Attendance"]);
   assert.deepStrictEqual(labels(["issue_invoices"]), ["Home", "Timetable", "Attendance", "Money"]);   // the Charges tab lives on the Attendance page (T3 step 4); Money is the invoice run (T4 S2)
   assert.deepStrictEqual(labels(["issue_invoices", "manage_students"]), ["Home", "Timetable", "Students", "Attendance", "Money"]);
-  assert.deepStrictEqual(labels(["record_payments", "view_revenue"]), ["Home", "Timetable"]);      // other permissions open nothing else yet
+  assert.deepStrictEqual(labels(["record_payments", "view_revenue"]), ["Home", "Timetable", "Money"]);   // (REV1) View revenue opens Money (its Revenue tab)
+  assert.deepStrictEqual(labels(["view_revenue"]), ["Home", "Timetable", "Money"]);
+  assert.deepStrictEqual(labels(["record_payments"]), ["Home", "Timetable"]);                       // other permissions open nothing else yet
   assert.deepStrictEqual(labels([]), ["Home", "Timetable"]);
 });
 test("staff with permissions not known yet (older remembered list): all tabs, the database still decides", () => {

@@ -116,3 +116,15 @@ test("docs/orchestrator/dev-apply-pack-std3.sql is up to date, is DEV-only and c
   assert.strictEqual(dels(sql), dels(fs.readFileSync(path.join(__dirname, "../db/migration_std3_centre.sql"), "utf8")), "the pack adds no DELETE of its own");
   assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-std3.md")), "the plain-words page exists");
 });
+
+test("docs/orchestrator/dev-apply-pack-rev1.sql is up to date, is DEV-only, carries migration_rev1_revenue verbatim and ends with the one-line REV1 post-check", () => {
+  const fs = require("fs");
+  const r = spawnSync("python3", [path.join(__dirname, "../tools/build-dev-pack-rev1.py"), "--check"]);
+  assert.strictEqual(r.status, 0, "rebuild it: python3 tools/build-dev-pack-rev1.py");
+  const sql = fs.readFileSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-rev1.sql"), "utf8");
+  assert.match(sql, /PRE-CHECK/); assert.match(sql, /STOP: this database has no organisation tables/);
+  assert.ok(sql.includes(fs.readFileSync(path.join(__dirname, "../db/migration_rev1_revenue.sql"), "utf8").trim()), "the migration is in the pack verbatim");
+  assert.doesNotMatch(sql, /\b(drop\s+table|delete\s+from|update\s+\w+\s+set|insert\s+into)\b/i, "the pack writes no data");
+  assert.match(sql.trim().split("\n").slice(-3).join("\n"), /'REV1 \| OK/, "the last query is the one-line REV1 post-check");
+  assert.ok(fs.existsSync(path.join(__dirname, "../docs/orchestrator/dev-apply-pack-rev1.md")), "the plain-words page exists");
+});

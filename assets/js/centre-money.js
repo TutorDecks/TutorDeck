@@ -9,6 +9,7 @@
 // S5 adds a fourth tab, Refunds (assets/js/centre-refunds.js, window.CentreRefunds): deposit refunds, family-credit refunds and using credit on an invoice.
 // S6 adds a fifth tab, Late fees (assets/js/centre-late-fees.js, window.CentreLateFees): "Late fees waiting for you" to approve or waive.
 // T34 adds a sixth tab, Statements (assets/js/statements.js, window.CentreStatements): upload a bank statement, match it to open invoices, review, confirm, undo.
+// REV1 adds a Revenue tab (assets/js/centre-revenue.js, window.CentreRevenue): monthly invoiced / collected / tutor pay and the month's breakdowns (read-only).
 // T7.3 adds a seventh tab, Email (assets/js/centre-email.js, window.CentreEmail): the queue and log of emails to families, bounced addresses, the reminder schedule.
 (function () {
   "use strict";
@@ -147,7 +148,7 @@
     invs = (ls.data && ls.data.rows) || []; numb = nb.error ? null : nb.data;
     draw(); syncUrl();
   }
-  function syncUrl() { try { history.replaceState(null, "", location.pathname + "?" + (tab === "inv" ? "id=" + encodeURIComponent(orgId) + "&tab=invoices" : tab === "dep" ? "id=" + encodeURIComponent(orgId) + "&tab=deposits" : tab === "ref" ? "id=" + encodeURIComponent(orgId) + "&tab=refunds" : tab === "late" ? "id=" + encodeURIComponent(orgId) + "&tab=latefees" : tab === "stmt" ? "id=" + encodeURIComponent(orgId) + "&tab=statements" : tab === "mail" ? "id=" + encodeURIComponent(orgId) + "&tab=email" : tab === "wa" ? "id=" + encodeURIComponent(orgId) + "&tab=whatsapp" : CM.toQuery(orgId, month))); } catch (e) {} }
+  function syncUrl() { try { history.replaceState(null, "", location.pathname + "?" + (tab === "inv" ? "id=" + encodeURIComponent(orgId) + "&tab=invoices" : tab === "dep" ? "id=" + encodeURIComponent(orgId) + "&tab=deposits" : tab === "ref" ? "id=" + encodeURIComponent(orgId) + "&tab=refunds" : tab === "late" ? "id=" + encodeURIComponent(orgId) + "&tab=latefees" : tab === "stmt" ? "id=" + encodeURIComponent(orgId) + "&tab=statements" : tab === "mail" ? "id=" + encodeURIComponent(orgId) + "&tab=email" : tab === "wa" ? "id=" + encodeURIComponent(orgId) + "&tab=whatsapp" : tab === "rev" ? "id=" + encodeURIComponent(orgId) + "&tab=revenue" : CM.toQuery(orgId, month))); } catch (e) {} }
 
   // ---------------------------------------------------------------- actions
   async function act(fn) {
@@ -244,13 +245,13 @@
   }
 
   // ---------------------------------------------------------------- tabs
-  var TABS = ["run", "inv", "dep", "ref", "late", "stmt", "mail", "wa"];
+  var TABS = ["run", "rev", "inv", "dep", "ref", "late", "stmt", "mail", "wa"];
   function setTab(name, focus) {
     tab = TABS.indexOf(name) > -1 ? name : "run";
     var run = tab === "run";
     TABS.forEach(function (t) { var on = t === tab, b = $("cm-tab-" + t); $("cm-" + t).hidden = !on; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
     if (focus) $("cm-tab-" + tab).focus();
-    var SUBS = { run: "Invoice run", inv: "Invoices & payments", dep: "Deposits", ref: "Refunds", late: "Late fees", mail: "Family email", wa: "WhatsApp" };
+    var SUBS = { run: "Invoice run", inv: "Invoices & payments", dep: "Deposits", ref: "Refunds", late: "Late fees", mail: "Family email", wa: "WhatsApp", rev: "Revenue" };
     var subEl = document.querySelector(".topbar .sub"); if (subEl) subEl.textContent = SUBS[tab];   // the subtitle names the tab that is open
     say("");
     if (run && !ranRun) { ranRun = true; load(); } else if (run) syncUrl();
@@ -261,6 +262,7 @@
     if (tab === "stmt") { if (window.CentreStatements) window.CentreStatements.show(); syncUrl(); }
     if (tab === "mail") { if (window.CentreEmail) window.CentreEmail.show(); syncUrl(); }
     if (tab === "wa") { if (window.CentreWhatsApp) window.CentreWhatsApp.show(); syncUrl(); }
+    if (tab === "rev") { if (window.CentreRevenue) window.CentreRevenue.show(); else syncUrl(); }   // (it keeps its own ?month= in the address)
   }
 
   // ---------------------------------------------------------------- wiring
@@ -273,6 +275,7 @@
     $("cm-tab-stmt").addEventListener("click", function () { setTab("stmt"); });
     $("cm-tab-mail").addEventListener("click", function () { setTab("mail"); });
     $("cm-tab-wa").addEventListener("click", function () { setTab("wa"); });
+    $("cm-tab-rev").addEventListener("click", function () { setTab("rev"); });
     $("cm").querySelector(".cm-tabs").addEventListener("keydown", function (e) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setTab(TABS[(TABS.indexOf(tab) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length], true); }
     });
@@ -315,10 +318,11 @@
     orgId = id;
     var st = CM.fromQuery(location.search); urlMonth = !!st.month;
     month = st.month || CM.defaultMonth(localToday(), "postpaid_lessons");
-    tab = q.get("tab") === "invoices" ? "inv" : q.get("tab") === "deposits" ? "dep" : q.get("tab") === "refunds" ? "ref" : q.get("tab") === "latefees" ? "late" : q.get("tab") === "statements" ? "stmt" : q.get("tab") === "email" ? "mail" : q.get("tab") === "whatsapp" ? "wa" : "run";
+    tab = q.get("tab") === "invoices" ? "inv" : q.get("tab") === "deposits" ? "dep" : q.get("tab") === "refunds" ? "ref" : q.get("tab") === "latefees" ? "late" : q.get("tab") === "statements" ? "stmt" : q.get("tab") === "email" ? "mail" : q.get("tab") === "whatsapp" ? "wa" : q.get("tab") === "revenue" ? "rev" : "run";
     wire(); nav();
     noMoneyAccess().then(function (none) {
       if (none) return;
+      if (!q.get("tab") && revenueOnly) tab = "rev";                                                      // REV1: someone who may only see revenue lands on Revenue
       setTab(tab);
       notices();
       if (window.CentreEmail) window.CentreEmail.prefetch();                                              // whether the invoice sheet shows "Email invoice"
@@ -326,8 +330,10 @@
   }
   // B9-FIX F13: someone with no money permission at all (a front desk) gets ONE short message, not a strip of tabs that each say "not switched on".
   // An older database without centre_money_access answers an error: then the page works as before.
+  var revenueOnly = false;
   async function noMoneyAccess() {
     var r; try { r = await window.sb.rpc("centre_money_access", { p_org: orgId }); } catch (e) { return false; }
+    revenueOnly = !!(r && !r.error && r.data && r.data.view_revenue && !r.data.issue_invoices && !r.data.record_payments);
     if (!r || r.error || !r.data || r.data.issue_invoices || r.data.record_payments || r.data.view_revenue) return false;
     var tabs = document.querySelector("#cm .cm-tabs"); if (tabs) { tabs.hidden = true; tabs.style.display = "none"; }   // .cm-tabs sets display:flex, which would beat the hidden attribute
     TABS.forEach(function (x) { var el = $("cm-" + x); if (el) el.hidden = true; });
