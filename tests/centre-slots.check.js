@@ -31,13 +31,14 @@ function override(cfg) {
     function gate(write) { if (cfg.missing) return "Could not find the function public.staff_slots"; if (write && !canEdit) return "NOT_ALLOWED: your account can't change the timetable at this centre"; return null; }
     c.rpc = function (nm, a) {
       window.__calls.push([nm, a]);
+      if (nm === "org_settings_on") return res(cfg.streams ? { classes: cfg.streams } : {});
       if (nm === "staff_home") return res({ org_id: "c1", org_name: "Demo Learning Centre", status: "active", today: TODAY, can: { students: true, timetable: true, charges: false }, students_active: 3, today_lessons: 0, today_marked: 0, today_to_mark: 0, unmarked_past: 0, no_tutor_14d: 0, pending_charges: 0, trials_this_month: 0 });
       if (nm === "staff_slots") {
         var e = gate(false); if (e) return res(null, e);
         var groups = {}, order = [];
         SL.forEach(function (s) { if (!s.active || (s.stops_on && s.stops_on <= TODAY)) return; var k = s.key || s.id; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(s); });
         var q = (a.p_q || "").toLowerCase();
-        var rows = order.map(function (k) { var g = groups[k], f = g[0]; return { key: k, slot_id: f.id, weekday: f.weekday, start_time: f.start + ":00", end_time: f.end + ":00", minutes: 60, subject: f.subject, rate: canEdit ? f.rate : null,
+        var rows = order.map(function (k) { var g = groups[k], f = g[0]; return { key: k, slot_id: f.id, weekday: f.weekday, start_time: f.start + ":00", end_time: f.end + ":00", minutes: 60, subject: f.subject, stream: f.stream || null, rate: canEdit ? f.rate : null,
           tutor_id: f.tutor, tutor_name: tname(f.tutor), no_tutor: !f.tutor, is_group: g.length > 1, students: g.map(function (x) { return { id: x.student, name: STU.filter(function (s) { return s.id === x.student; })[0].name, level: "P5", ended: false, slot_id: x.id, starts_on: x.starts_on || null, stops_on: x.stops_on || null }; }) }; })
           .filter(function (r) { return (!a.p_tutor || r.tutor_id === a.p_tutor) && (!q || (r.subject || "").toLowerCase().indexOf(q) >= 0 || r.students.some(function (s) { return s.name.toLowerCase().indexOf(q) >= 0; })); })
           .sort(function (x, y) { return x.weekday - y.weekday || x.start_time.localeCompare(y.start_time); });
@@ -50,11 +51,11 @@ function override(cfg) {
         if (cfg.clash && a.p_slot == null) return res(null, "SLOT_CLASH: Aiden Tan already has a weekly lesson at that time");
         if (a.p_slot == null) {
           var key = a.p_students.length > 1 ? "k" + (++seq) : null, ids = [];
-          a.p_students.forEach(function (sid) { var s = { id: "sl" + (++seq), key: key, student: sid, weekday: a.p_weekday, start: a.p_start, end: a.p_end, tutor: a.p_tutor, subject: a.p_subject, rate: a.p_rate, active: true }; SL.push(s); ids.push(s.id); });
+          a.p_students.forEach(function (sid) { var s = { id: "sl" + (++seq), key: key, student: sid, weekday: a.p_weekday, start: a.p_start, end: a.p_end, tutor: a.p_tutor, subject: a.p_subject, stream: (a.p_stream == null ? null : (String(a.p_stream).trim() || null)), rate: a.p_rate, active: true }; SL.push(s); ids.push(s.id); });
           return res({ slot_ids: ids, added: ids.length, lessons_left: 0, assigned: a.p_tutor ? [{ student_id: a.p_students[0], student_name: STU.filter(function (x) { return x.id === a.p_students[0]; })[0].name, tutor_name: tname(a.p_tutor) }] : [] });
         }
         var f = SL.filter(function (s) { return s.id === a.p_slot; })[0]; if (!f) return res(null, "NOT_FOUND");
-        SL.filter(function (s) { return s.id === f.id || (f.key && s.key === f.key); }).forEach(function (s) { s.weekday = a.p_weekday; s.start = a.p_start; s.end = a.p_end; s.tutor = a.p_tutor; s.subject = a.p_subject; if (a.p_rate != null) s.rate = a.p_rate; });
+        SL.filter(function (s) { return s.id === f.id || (f.key && s.key === f.key); }).forEach(function (s) { s.weekday = a.p_weekday; s.start = a.p_start; s.end = a.p_end; s.tutor = a.p_tutor; s.subject = a.p_subject; if (a.p_stream != null) s.stream = String(a.p_stream).trim() || null; if (a.p_rate != null) s.rate = a.p_rate; });
         return res({ slot_ids: [f.id], added: 0, lessons_left: LS.length });
       }
       if (nm === "staff_stop_slot") {
@@ -248,6 +249,42 @@ const calls = (page, nm) => page.evaluate((n) => window.__calls.filter((c) => c[
     ok(await page.locator("#sf-chosen .sl-chip").count() === 2, "two students can be picked for one class");
     await page.selectOption("#sf-day", "2"); await page.fill("#sf-rate", "40"); await page.click("#sf-save"); await page.waitForSelector(".sl-row");
     ok(await page.locator(".sl-row").count() === 1 && /Class of 2/.test(await page.locator(".sl-row").first().innerText()), "a class of two is ONE row, marked 'Class of 2'"); await ctx.close(); }
+  // STD3: the Stream field on the weekly-slot form: the centre's own list decides the chips; saved as p_stream; shown in the list; phone width
+  { const { ctx, page, errs } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")] }, { phone: true });
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-add"); await page.click("#sl-add"); await page.waitForSelector("#sf-pick button");
+    await page.waitForSelector("#sf-stream-f:not([hidden])");
+    const chips = await page.locator("#sf-stream-chips button").allInnerTexts();
+    ok(chips.join(",") === "G1,G2,G3,SL,HL,H1,H2,H3,Core,Extended,Foundation,Standard", "standard list: the 12 chips, in order (" + chips.length + ")");
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "phone: the form with the Stream chips has no sideways scroll");
+    await page.click("#sf-pick button"); await page.selectOption("#sf-day", "1"); await page.fill("#sf-subject", "Maths"); await page.fill("#sf-rate", "50");
+    await page.click('#sf-stream-chips button[data-cs="G2"]');
+    ok(await page.inputValue("#sf-stream") === "G2" && await page.getAttribute('#sf-stream-chips button[data-cs="G2"]', "aria-pressed") === "true", "tapping a chip fills the box and marks the chip");
+    await page.click('#sf-stream-chips button[data-cs="G2"]');
+    ok(await page.inputValue("#sf-stream") === "", "tapping it again clears it");
+    await page.fill("#sf-stream", "hl");
+    ok(await page.getAttribute('#sf-stream-chips button[data-cs="HL"]', "aria-pressed") === "true", "typing a stream marks the matching chip (any case)");
+    await page.click("#sf-save"); await page.waitForSelector(".sl-row");
+    const call = await page.evaluate(() => window.__calls.filter((c) => c[0] === "staff_save_slot").pop()[1]);
+    ok(call.p_stream === "HL" && call.p_subject === "Maths", "staff_save_slot gets p_stream = HL (cleaned) and the subject apart from it");
+    ok(/HL · Maths/.test(await page.locator(".sl-row").first().innerText()), "the list row reads \"tutor · HL · Maths\"");
+    // edit: the stream is there; clearing the box clears it; an unchanged box keeps it
+    await page.locator(".sl-row").first().click(); await page.waitForSelector("#sf-stream-f:not([hidden])");
+    ok(await page.inputValue("#sf-stream") === "HL", "the form of an existing slot shows its stream");
+    await page.fill("#sf-stream", ""); await page.click("#sf-save"); await page.waitForSelector(".sl-row");
+    const call2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === "staff_save_slot").pop()[1]);
+    ok(call2.p_stream === "", "an emptied box sends '' (clear)");
+    ok(!/HL/.test(await page.locator(".sl-row").first().innerText()), "and the row loses it");
+    ok(errs.length === 0, "phone: no console errors " + errs.join(" | ")); await ctx.close(); }
+  { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], streams: { stream_mode: "own", own_streams: "Core, Extended ,, Foundation" } });
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-add"); await page.click("#sl-add"); await page.waitForSelector("#sf-stream-f:not([hidden])");
+    ok((await page.locator("#sf-stream-chips button").allInnerTexts()).join(",") === "Core,Extended,Foundation", "the centre's own list: its three chips, nothing else"); await ctx.close(); }
+  { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "owner")], streams: { stream_mode: "off" } });
+    await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-add"); await page.click("#sl-add"); await page.waitForSelector("#sf-pick button");
+    await page.waitForTimeout(150);
+    ok(await page.locator("#sf-stream-f").isHidden(), "streams off: the field is not shown");
+    await page.click("#sf-pick button"); await page.selectOption("#sf-day", "1"); await page.fill("#sf-rate", "50"); await page.click("#sf-save"); await page.waitForSelector(".sl-row");
+    const c3 = await page.evaluate(() => window.__calls.filter((c) => c[0] === "staff_save_slot").pop()[1]);
+    ok(c3.p_stream === null, "streams off: nothing is sent (an existing stream is kept by the database)"); await ctx.close(); }
   // front desk (manage_students only): can look, cannot edit, sees no rate
   { const { ctx, page } = await open(browser, { members: [M(SOLO, "owner"), M(C, "staff", ["manage_students"])] });
     await page.goto(BASE + "centre-timetable.html?id=c1&mode=slots"); await page.waitForSelector("#sl-list .tt-empty, #sl-list .sl-row");

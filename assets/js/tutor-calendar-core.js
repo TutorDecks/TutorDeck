@@ -85,11 +85,18 @@
   function overlayBlock(r) {
     var c = chip(r);
     return { id: "centre-" + r.lesson_id, kind: "centre", state: "centre", dateISO: r.lesson_date, startMin: toMin(r.start_time), endMin: toMin(r.end_time) > toMin(r.start_time) ? toMin(r.end_time) : toMin(r.start_time) + 60,
-             name: r.student_name || "", subject: r.subject || "", level: r.student_level || "", centre: r.org_name || "", tag: c ? c.text : "", cancelled: state(r).key === "cancelled",
+             name: r.student_name || "", subject: r.subject || "", stream: r.stream || "", level: r.student_level || "", centre: r.org_name || "", tag: c ? c.text : "", cancelled: state(r).key === "cancelled",
              trial: !!r.trial, lessonId: r.lesson_id, orgId: r.org_id };
   }
   // The label under a centre block: "Centre name · subject".
-  function overlayLabel(b) { return [b.centre, b.subject].filter(Boolean).join(" · "); }
+  // "Maths G2": subject then stream, the stream not repeated when the subject text already ends with it (an old row)
+  function subjectWithStream(subject, stream) {
+    var sj = String(subject || "").trim(), st = String(stream || "").trim();
+    if (!st) return sj;
+    var esc = st.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("(^|\\s)" + esc + "$", "i").test(sj) ? sj : (sj ? sj + " " : "") + st;
+  }
+  function overlayLabel(b) { return [b.centre, subjectWithStream(b.subject, b.stream)].filter(Boolean).join(" · "); }
   // Should the toggle be offered at all? Only a "both" login, and only on their solo calendar (never a solo tutor with no centre, never inside a centre).
   function overlayAvailable(mode, org) { return mode === "both" && !!org && org.kind !== "centre"; }
 

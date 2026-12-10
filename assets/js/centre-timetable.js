@@ -54,7 +54,7 @@
   // ---------------------------------------------------------------- the list
   var HOL_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>';
   function rowHtml(r) {
-    var tl = TT.tutorLine(r), chips = TT.chips(r), tc = tcc && changes[r.lesson_id] ? tcc.chip(changes[r.lesson_id]) : null;
+    var tl = TT.subLine(r), chips = TT.chips(r), tc = tcc && changes[r.lesson_id] ? tcc.chip(changes[r.lesson_id]) : null;
     if (tc) chips.push(tc);                                                          // the amber "Changed by tutor" flag
     return '<button type="button" class="tt-row' + (r.no_tutor ? ' notutor' : '') + (r.cancelled ? ' off' : '') + '" data-id="' + esc(r.lesson_id) + '">' +
       '<span class="tt-time">' + esc(TT.timeLabel(r.start_time)) + (r.end_time ? '<span>' + esc(TT.timeLabel(r.end_time)) + '</span>' : '') + '</span>' +

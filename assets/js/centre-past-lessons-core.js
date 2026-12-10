@@ -3,9 +3,9 @@
 // The database decides everything that matters (db/migration_past_lessons.sql: who may, how far back, clashes, holidays, closed fee months, the reason);
 // this file only saves a round trip (the same checks, so a typing mistake is caught before the call) and says the answers in plain language.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-slots-core.js"));
-  else root.CentrePastCore = factory(root.CentreSlotsCore);
-})(typeof self !== "undefined" ? self : this, function (SC) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-slots-core.js"), require("./centre-streams-core.js"));
+  else root.CentrePastCore = factory(root.CentreSlotsCore, root.CentreStreams);
+})(typeof self !== "undefined" ? self : this, function (SC, CS) {
   "use strict";
   var MAX_ITEMS = 62, MAX_RATE = 1000, MAX_REASON = 500;
 
@@ -21,6 +21,8 @@
       [/BACKFILL_OFF/, "This centre hasn’t switched on adding past lessons. The owner can do it in Centre settings, under Lessons."],
       [/NOT_ALLOWED: only the centre owner/, "Only the centre owner can add lessons to a month whose fee is already closed."],
       [/REASON_REQUIRED/, "Say why these lessons are being added now."],
+      [/STREAMS_OFF/, "This centre doesn’t use streams (Centre settings, Lessons). Leave the stream empty."],
+      [/BAD_STREAM/, "The stream is too long (20 characters at most)."],
       [/REMARKS_REQUIRED/, "This centre needs remarks before a lesson is marked attended. Type them, or leave attended unticked."],
       [/BAD_TUTOR/, "Pick the tutor who taught these lessons."],
       [/NOT_AVAILABLE/, "That person can’t be given lessons here. Pick someone else."],
@@ -64,6 +66,7 @@
       else if (!e.dates && earliest && d < earliest) e.dates = SC.dateText(d) + " is too far back" + (o && o.allowed_days ? " (this centre allows " + o.allowed_days + " days)" : "") + ". The earliest day you can add is " + SC.dateText(earliest) + ".";
     });
     if (String(f.subject || "").trim().length > 60) e.subject = "The subject is too long (60 characters at most).";
+    var se = CS.streamError(f.stream); if (se) e.stream = se;
     var why = String(f.reason || "").trim();
     if (!why) e.reason = "Say why these lessons are being added now.";
     else if (why.length > MAX_REASON) e.reason = "Keep the reason under " + MAX_REASON + " characters.";
@@ -72,18 +75,21 @@
   // the list sent to the database: typed days share one time, price and subject; pattern items keep their own (the price can be overridden for all)
   function buildItems(f) {
     var rate = String(f.rate == null ? "" : f.rate).trim(), subj = String(f.subject || "").trim();
+    // the stream: typed (when the box is shown); a weekly-pattern lesson keeps its slot's stream unless a subject is typed; a hidden box (streams off) sends none
+    var strm = f.streamShown === false ? null : CS.streamArg(f.stream);
     if (f.mode === "pattern") {
       return (f.items || []).map(function (it) {
         var o = { date: it.date, start: hm(it.start), end: hm(it.end) };
         if (rate !== "") o.rate = rate; else if (it.rate != null) o.rate = String(it.rate);
         if (subj) o.subject = subj; else if (it.subject) o.subject = it.subject;
+        if (strm) o.stream = strm; else if (!subj && it.stream && f.streamShown !== false) o.stream = it.stream;
         return o;
       });
     }
     var seen = {}, out = [];
     (f.dates || []).slice().sort().forEach(function (d) {
       if (!d || seen[d]) return; seen[d] = 1;
-      var o = { date: d, start: hm(f.start), end: hm(f.end) }; if (rate !== "") o.rate = rate; if (subj) o.subject = subj; out.push(o);
+      var o = { date: d, start: hm(f.start), end: hm(f.end) }; if (rate !== "") o.rate = rate; if (subj) o.subject = subj; if (strm) o.stream = strm; out.push(o);
     });
     return out;
   }

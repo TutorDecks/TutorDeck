@@ -420,6 +420,9 @@ html[data-theme="dark"] .lv-needs li a{border-top:1px solid var(--line);color:va
 html[data-theme="dark"] .lv-needs li:first-child a{border-top:0}
 html[data-theme="dark"] .lv-needs li small{color:var(--muted)}
 html[data-theme="dark"] .lv-t p{color:var(--muted)}
+html[data-theme="dark"] .cs-chips button{border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+html[data-theme="dark"] .cs-chips button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+html[data-theme="dark"] .cs-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* from home.html */
 html[data-theme="dark"] .ob-card{background:#172235;border:1px solid var(--line);box-shadow:var(--shadow)}
 html[data-theme="dark"] .ob-h{color:var(--ink)}

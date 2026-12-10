@@ -155,8 +155,13 @@ const lum = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return (0.2126 *
     if (SCR) await page.screenshot({ path: path.join(SCR, "past-form-" + mode + ".png") });
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tag + "no sideways scroll");
     if (mode === "dark") ok(lum(await page.locator(".pl-panel").evaluate((e) => getComputedStyle(e).backgroundColor)) < 0.3, tag + "the sheet is dark in dark mode");
+    // STD3: the optional Stream (the centre's chips) travels with every item
+    await page.waitForSelector("#pf-stream-f:not([hidden])"); await page.click('#pf-stream-chips button[data-cs="G3"]');
+    ok(await page.locator("#pf-stream-chips button").count() === 12, tag + "the Stream field shows the centre's 12 standard chips");
+    await page.waitForFunction(() => !document.querySelector("#pf-go").disabled);
     await page.click("#pf-go"); await page.waitForFunction(() => !document.querySelector("#pl-sheet.on"));
     const add = (await calls(page, "staff_add_past_lessons")).pop()[1];
+    ok(add.p_items.length === 3 && add.p_items.every((x) => x.stream === "G3"), tag + "every lesson sent carries stream G3");
     ok(add.p_items.length === 3 && add.p_mark_attended === true && add.p_reason === "Started with us last week" && add.p_tutor === "m1" && add.p_confirm_holidays === true && add.p_org === "c1",
        tag + "the call carries the tutor, the three days, attended, the reason and the holiday confirmation");
     ok(/3 lessons added and marked attended/.test(await page.locator("body").innerText()), tag + "the toast says what happened");

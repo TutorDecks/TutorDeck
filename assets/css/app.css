@@ -1,5 +1,5 @@
-/* v377 */
-/* v377 */
+/* v378 */
+/* v378 */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 /* =====================================================================
    TutorDeck — house style (v150)
@@ -1073,3 +1073,10 @@ html.is-offline .btn-primary,html.is-offline .btn-gold,html.is-offline .cp-btn.p
 .lv-t{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding-top:10px}
 .lv-t p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
 .lv-t .btn{min-height:44px}
+
+/* Stream chips on the centre weekly-slot and past-lesson forms (STD3): the centre's own list, one tap to pick, tap again to clear */
+.cs-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.cs-chips button{all:unset;box-sizing:border-box;cursor:pointer;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-size:13.5px;font-weight:700;min-height:34px;display:inline-flex;align-items:center}
+.cs-chips button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.cs-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs-field[hidden]{display:none}

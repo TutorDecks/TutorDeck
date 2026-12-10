@@ -37,7 +37,7 @@
   // `level` (old shape) and the insert is retried once — see TL.sg in app.js.
   function insertLessons(payload){
     var list=Array.isArray(payload)?payload:[payload];
-    return TL.sg.run(function(on){ var rows=list.map(function(r){ return TL.orgFields(TL.sg.payload(r,on,false)); }); return window.sb.from("lessons").insert(Array.isArray(payload)?rows:rows[0]); });
+    return TL.sg.run(function(on){ var rows=list.map(function(r){ return TL.sg.payload(r,on,false); }); return window.sb.from("lessons").insert(TL.orgFields(Array.isArray(payload)?rows:rows[0])); });
   }
   function toMin(t){ var p=String(t||"0:0").split(":"); return (+p[0])*60+(+p[1]); }
   function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }

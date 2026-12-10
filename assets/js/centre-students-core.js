@@ -36,7 +36,7 @@
     var errors = { name: null, guardians: [], form: null }, name = trim(form.name), list = form.guardians || [], out = [], bad = false;
     if (!name) { errors.name = "Give the student a name."; bad = true; }
     else if (name.length > 120) { errors.name = "That name is too long (120 characters at most)."; bad = true; }
-    if (trim(form.level).length > 40) { errors.form = "The level is too long (40 characters at most)."; bad = true; }
+    if (trim(form.level).length > 40) { errors.form = "The year is too long (40 characters at most)."; bad = true; }
     if (trim(form.notes).length > 1000) { errors.form = "The notes are too long (1000 characters at most)."; bad = true; }
     if (trim(form.householdName).length > 120) { errors.form = "The family name is too long (120 characters at most)."; bad = true; }
     var sendGuardians = !(mode === "add" && form.family);                     // a sibling added to an existing family leaves its contacts as they are
@@ -93,7 +93,7 @@
 
   var FILTERS = [{ key: "active", label: "Active" }, { key: "ended", label: "Ended" }, { key: "trial", label: "Trial" }, { key: "all", label: "All" }];
   function emptyText(filter, searching) {
-    if (searching) return { title: "No students match", hint: "Try a different name, level, parent or phone number." };
+    if (searching) return { title: "No students match", hint: "Try a different name, year, parent or phone number." };
     return { active: { title: "No students yet", hint: "Add your first student and their parent’s contact details." },
              ended: { title: "No discontinued students", hint: "Students whose lessons have ended appear here." },
              trial: { title: "No trial lessons in the last 30 days", hint: "Students with a recent trial lesson appear here." },

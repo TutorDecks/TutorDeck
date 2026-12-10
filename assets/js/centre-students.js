@@ -154,7 +154,7 @@
     $("cs-sm").textContent = [s.level, s.household && s.household.name].filter(Boolean).join(" · ") || "Student";
     html += '<div class="cs-h">Details</div><div class="cs-facts">' +
       '<div><span>Status</span><span>' + (s.ended ? 'Ended' : 'Active') + (s.end_date ? ' · ' + esc(CS.endNote(s, today, function (d) { return fmtDate(d); })) : '') + '</span></div>' +
-      (s.level ? '<div><span>Level</span><span>' + esc(s.level) + '</span></div>' : '') +
+      (s.level ? '<div><span>Year</span><span>' + esc(s.level) + '</span></div>' : '') +
       (s.household ? '<div><span>Family</span><span>' + (window.CentreFamilies ? '<button type="button" class="cs-link fm-chip" data-family="' + esc(s.household.id) + '">' + esc(s.household.name) + ' ›</button>' : esc(s.household.name)) + '</span></div>' : '') +
       ((s.subjects || []).length ? '<div><span>Subjects</span><span>' + esc(s.subjects.join(", ")) + '</span></div>' : '') +
       (s.notes ? '<div><span>Notes</span><span>' + esc(s.notes) + '</span></div>' : '') + '</div>';

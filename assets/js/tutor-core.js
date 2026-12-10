@@ -2,9 +2,9 @@
 // the database's refusal codes mean in plain words. Used by assets/js/tutor.js and unit-tested in tests/tutor-core.test.js.
 // The database (tutor_my_lessons / tutor_mark_attendance) is the authority on what a tutor may do; this only explains it.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.TutorCore = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-streams-core.js"));
+  else root.TutorCore = factory(root.CentreStreams);
+})(typeof self !== "undefined" ? self : this, function (CS) {
   "use strict";
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -182,8 +182,11 @@
     if (l.awaiting_centre) return { text: "To confirm", tone: "muted" };
     return null;
   }
+  // "Sec 2 · G2 · Maths": the class as the tutor sees it (Year · Stream · Subject, empty parts skipped). l: a row of tutor_my_lessons / tutor_my_schedule.
+  // The stream is a plain label the centre typed; it is never money. Old rows with the stream still in the subject text print it once, in its place.
+  function classText(l) { return CS.classLine({ subject: l && l.subject, stream: l && l.stream }, { level: l && l.student_level }, null); }
   function scheduleFacts(l, withCentre) {
-    var f = [l.student_level, l.subject];
+    var f = [l.student_level, CS.streamSubject(l)];                                   // Year, then "Stream · Subject" (STD3)
     if (l.trial) f.push("Trial");
     if (l.covering) f.push("Covering for another tutor");
     if (l.postponed) f.push("Moved from its usual day");
@@ -287,7 +290,7 @@
     var out = [], by = {};
     (rows || []).forEach(function (r) {
       var k = r.session_key || r.slot_id;
-      if (!by[k]) { by[k] = { key: k, slot_id: r.slot_id, org_id: r.org_id, weekday: r.weekday, start_time: r.start_time, end_time: r.end_time, subject: r.subject, org_name: r.org_name, students: [],
+      if (!by[k]) { by[k] = { key: k, slot_id: r.slot_id, org_id: r.org_id, weekday: r.weekday, start_time: r.start_time, end_time: r.end_time, subject: r.subject, stream: r.stream || "", org_name: r.org_name, students: [],
                               can_change: !!r.can_change, is_group: !!r.is_group, awaiting_centre: !!r.awaiting_centre, pending_request: r.pending_request || null, pending_kind: r.pending_kind || null,
                               starts_on: r.starts_on || null, stopped_from: r.stopped_from || null, change_notice_days: r.change_notice_days, stop_notice_days: r.stop_notice_days, inside_notice: r.inside_notice }; out.push(by[k]); }
       by[k].students.push({ id: r.student_id, name: r.student_name, level: r.student_level });
@@ -406,7 +409,7 @@
   function weekdayOptions() { return WD_LONG.map(function (n, i) { return { value: i, label: n }; }); }
 
   return { ownErrorText: ownErrorText, addLessonCheck: addLessonCheck, slotCheck: slotCheck, generateEnd: generateEnd, generateCheck: generateCheck, generateSummary: generateSummary,
-           studentOptions: studentOptions, weekdayOptions: weekdayOptions, AWAITING_NOTE: AWAITING_NOTE, weekStart: weekStart, weekTitle: weekTitle, scheduleDays: scheduleDays, scheduleChip: scheduleChip, scheduleFacts: scheduleFacts, editNote: editNote,
+           studentOptions: studentOptions, weekdayOptions: weekdayOptions, AWAITING_NOTE: AWAITING_NOTE, weekStart: weekStart, weekTitle: weekTitle, scheduleDays: scheduleDays, scheduleChip: scheduleChip, scheduleFacts: scheduleFacts, classText: classText, streamSubject: function (r) { return CS.streamSubject(r); }, editNote: editNote,
            weekdayName: weekdayName, rangeLabel: rangeLabel, slotList: slotList, scheduleErrorText: scheduleErrorText, changeErrorText: changeErrorText, blockText: blockText, endTime: endTime, addDays: addDays, dateLabel: dateLabel, timeLabel: timeLabel, timeRange: timeRange, chip: chip, lockReason: lockReason,
            remarksDue: remarksDue, attendanceOptions: attendanceOptions, parseCharge: parseCharge, needsCharge: needsCharge, adminChargeNote: adminChargeNote, group: group, errorText: errorText, changes: changes };
 });

@@ -4,9 +4,9 @@
 // (db/migration_staff_timetable.sql, function staff_timetable); this file only saves a round trip and words the answers.
 // The date helpers are the Attendance page's (assets/js/centre-attendance-core.js), so the two screens always agree on what a week is.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-attendance-core.js"));
-  else root.CentreTimetableCore = factory(root.CentreAttendanceCore);
-})(typeof self !== "undefined" ? self : this, function (CA) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-attendance-core.js"), require("./centre-streams-core.js"));
+  else root.CentreTimetableCore = factory(root.CentreAttendanceCore, root.CentreStreams);
+})(typeof self !== "undefined" ? self : this, function (CA, CS) {
   "use strict";
   var PAGE_SIZE = 50;
   var LONG_AGO = "2000-01-01";                // a "today" that is never today, so dayLabel prints a plain "Thu 26 Nov"
@@ -64,6 +64,8 @@
     return out;
   }
   // the second line of a row: who teaches it. No tutor = a warning the row shows in amber.
+  // the second line of a row: the tutor, then the stream and subject ("Tutor Tom · G2 · Maths"); the year is already next to the student's name
+  function subLine(r) { var t = tutorLine(r), ss = CS.streamSubject(r); return { text: t.text + (ss ? " · " + ss : ""), warn: t.warn }; }
   function tutorLine(r) {
     if (r.no_tutor) return { text: "No tutor yet", warn: true };
     if (r.tutor_name) return { text: r.tutor_name, warn: false };
@@ -81,8 +83,7 @@
     out.push(["Time", CA.timeRange(r) + (durationLabel(r.minutes) ? " (" + durationLabel(r.minutes) + ")" : "")]);
     out.push(["Tutor", tutorLine(r).text]);
     if (r.covered_for_name && !r.cancelled) out.push(["Covering for", r.covered_for_name]);
-    if (r.student_level) out.push(["Level", r.student_level]);
-    if (r.subject) out.push(["Subject", r.subject]);
+    CS.factRows(r).forEach(function (x) { out.push(x); });                                          // Year · Stream · Subject (STD3)
     out.push(["Online link", r.online_link ? r.online_link + (r.lesson_link ? " (this lesson only)" : "") : "Not set"]);
     var c = chips(r).map(function (x) { return x.text; });
     if (c.length) out.push(["Status", c.join(" · ")]);
@@ -220,7 +221,7 @@
     return "Adding past lessons is switched off. " + (isOwner ? "The owner can switch it on in Centre settings, under Lessons." : "Ask the centre owner to switch it on.");
   }
   return { PAGE_SIZE: PAGE_SIZE, VIEWS: VIEWS, range: range, shift: shift, rangeLabel: rangeLabel, datesIn: datesIn, holidaysOn: holidaysOn,
-           holidayLabel: holidayLabel, bandText: bandText, days: days, chips: chips, tutorLine: tutorLine, durationLabel: durationLabel, facts: facts,
+           holidayLabel: holidayLabel, bandText: bandText, days: days, chips: chips, tutorLine: tutorLine, subLine: subLine, durationLabel: durationLabel, facts: facts,
            reassignState: reassignState, coverOptions: coverOptions, checkReassign: checkReassign, reassignArgs: reassignArgs,
            reassignedText: reassignedText, reassignErrorText: reassignErrorText, REASON_MAX: REASON_MAX, OFF_NOTE: OFF_NOTE, pastOffNote: pastOffNote,
            args: args, fromQuery: fromQuery, toQuery: toQuery, anyFilter: anyFilter, matchStudents: matchStudents,

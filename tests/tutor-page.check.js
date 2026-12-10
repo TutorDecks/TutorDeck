@@ -23,7 +23,7 @@ function override(cfg) {   // runs in the page before anything else
     var L = function (id, off, o) { return Object.assign({ lesson_id: id, org_id: "o2", org_name: "Test Centre", student_id: "s" + id, student_name: "Pupil " + id, student_level: "P5", parent_contact: null,
       lesson_date: iso(off), start_time: "16:00:00", end_time: "17:00:00", subject: "Math", status: "scheduled", attendance: null, trial: false, session_id: null,
       topics: null, homework: null, remarks: null, remarks_due_at: null, can_mark: true, can_note: true, can_cancel: false, remarks_required: false,
-      can_flag_trial: false, tutor_sets_compensation: false, charge_pending: false }, o || {}); };
+      can_flag_trial: false, tutor_sets_compensation: false, charge_pending: false, stream: null }, o || {}); };
     var lessons = cfg.lessons ? cfg.lessons.map(function (x) { return L(x[0], x[1], x[2]); }).sort(function (a, b) { return a.lesson_date < b.lesson_date ? -1 : a.lesson_date > b.lesson_date ? 1 : 0; }) : [];   // the database returns date order
     var origRpc = c.rpc.bind(c), origFrom = c.from.bind(c);
     c.rpc = function (n, a) {
@@ -115,6 +115,16 @@ const LESSONS = [["a", -3], ["b", -1, { attendance: "late_cancelled", can_mark: 
     await axeCheck(page, "phone/light sheet with four choices");
     if (SC) await page.screenshot({ path: path.join(SC, "tutor-sheet-four.png") });
     await ctx.close(); }
+  // ---------- A2a. STD3: the class reads Year · Stream · Subject; the stream is a plain label (no money anywhere)
+  { const cfg = { lessons: [["g", 0, { stream: "G2" }], ["h", 0, { stream: null }]] };
+    const { ctx, page } = await open(b, "phone", "light", cfg, "tutor");
+    const rows = await page.$$eval(".tt-row", (e) => e.map((x) => x.textContent));
+    ok(rows.some((t) => /P5 · G2 · Math/.test(t)), "the lesson row reads P5 · G2 · Math (year, stream, subject)");
+    ok(rows.some((t) => /P5 · Math/.test(t) && !/G2/.test(t)), "a lesson without a stream reads P5 · Math, nothing invented");
+    await page.click('.tt-row[data-id="g"]'); await page.waitForTimeout(300);
+    ok(/Class\s*P5 · G2 · Math/.test((await page.textContent("#ts-body")).replace(/\s+/g, " ")), "the lesson sheet's Class line reads P5 · G2 · Math");
+    ok(!/S\$|\$\d|fee|rate|price/i.test(await page.textContent("#ts-body")), "and shows no money");
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "phone: no sideways scroll"); await ctx.close(); }
   // ---------- A2b. absent / cancelled lessons: the charge (compensation) the way the app already works, and trial lessons
   { const cfg = { lessons: [["p", 0, { tutor_sets_compensation: true, can_cancel: true, can_flag_trial: true }], ["q", 0, { tutor_sets_compensation: false }], ["r", 0, { attendance: "absent", can_mark: false, charge_pending: true }]] };
     const { ctx, page } = await open(b, "phone", "light", cfg, "tutor");
