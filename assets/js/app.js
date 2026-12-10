@@ -99,6 +99,8 @@ window.TL = (function () {
     var extras = mn.extras.filter(function (n) { return !n.ownerOnly || isOwner; });
     // (T4 S7) Tutor pay: rates, the pay list and the lessons-taught report; only the owner and staff with "Run tutor pay" (tutors never see pay)
     if (mn.kind === "centre" && OC && OC.can(cur, "run_tutor_pay")) extras = [{ id: "orgpay", label: "Tutor pay", href: "centre-tutor-pay?id=" + encodeURIComponent(cur.id), ic: "banknote" }].concat(extras);
+    // Revenue: invoiced, collected, tutor pay, margin, outstanding; the centre OWNER only (staff and tutors never see it; the database refuses them too)
+    if (mn.kind === "centre" && cur && cur.role === "owner") extras = [{ id: "orgrevenue", label: "Revenue", href: "centre-revenue?id=" + encodeURIComponent(cur.id), ic: "chart" }].concat(extras);
     if (mn.kind === "centre") active = centreActive(active, G, cur);   // T12c: a centre has its own menu
     var grp = groupOf(active, G);
     var xg = extras.filter(function (n) { return n.id === active || (n.also || []).indexOf(active) > -1; })[0];   // an extra can own sub-tabs (UX1)
@@ -421,7 +423,8 @@ window.TL = (function () {
   function centreActive(active, G, o) {
     if (o.role === "tutor") return active;
     var tabQ = (/[?&]tab=([a-z]+)/.exec(location.search) || [])[1] || "";
-    return active === "centre-tutor-pay" ? "orgpay"                                                                       // (T4 S7) Tutor pay lives in the More sheet, so no main tab is active
+    return active === "centre-revenue" ? "orgrevenue"                                                                    // the owner's Revenue page lives in the More sheet too
+         : active === "centre-tutor-pay" ? "orgpay"                                                                       // (T4 S7) Tutor pay lives in the More sheet, so no main tab is active
          : (active === "centre-students" || active === "centre-attendance" || active === "centre-timetable" || active === "centre-money" || active === "centre-people") ? (G.filter(function (g) { return g.page === active; })[0] || G[0] || {}).id
          : active === "centre" ? (G.filter(function (g) { return (g.tab || "") === tabQ; })[0] || G[0] || {}).id
          : active === "org" ? (/[?&]id=/.test(location.search) ? "orgsettings" : "orglist") : active;
@@ -770,6 +773,7 @@ window.TL = (function () {
                  "centre-money": ["Money", "Invoice run"],
                  "centre-people": ["People", "Tutors and staff at your centre"],
                  "centre-tutor-pay": ["Tutor pay", "Rates, pay list and lessons taught"],
+                 "centre-revenue": ["Revenue", "Invoiced, collected, tutor pay and margin"],
                  org: /[?&]id=/.test(location.search) ? ["Centre settings", "Your tuition centre, set up your way"] : ["Your centres", "The centres you run or work at"],   // UX1: the title says what the menu entry says
                  tutor: [(MN && MN.lessonsLabel) ? MN.lessonsLabel(roleMode()) : "My lessons", "Your classes and attendance"],   // UX2: "My centre lessons" for a login with its own students too
                  "tutor-schedule": ["Schedule", "Your week and weekly slots"],

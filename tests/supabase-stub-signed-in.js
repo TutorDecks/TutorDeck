@@ -51,6 +51,13 @@
   var orgs=[{id:"o1",kind:"solo",preset:"solo",status:"active",setup_step:10,trading_name:"Demo Tuition",created_at:"2026-01-01"},
     {id:"o2",kind:"centre",preset:"centre",status:"setup",setup_step:4,trading_name:"Demo Learning Centre",created_at:"2026-11-01"},
     {id:"o3",kind:"centre",preset:"centre",status:"active",setup_step:10,trading_name:"Live Demo Centre",created_at:"2026-10-01"}];
+  // the owner's Revenue page (centre_owner_revenue): 12 made-up months ending this month
+  function ownerRevenue(){var d=new Date(),ms=[],i;for(i=11;i>=0;i--){var x=new Date(d.getFullYear(),d.getMonth()-i,1),m=x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0"),inv=400000+i*13000,pay=170000+i*4000;ms.push({month:m,invoiced_cents:inv,collected_cents:inv-25000+i*900,tutor_pay_cents:pay,margin_cents:inv-pay});}
+    var sel=Object.assign({},ms[11],{outstanding_cents:61500,invoices_owing:4,unpriced_lessons:2,margin_bp:5750});
+    return {month:ms[11].month,today:d.toISOString().slice(0,10),is_current:true,tutor_pay_mode:"full",months:ms,selected:sel,breakdown:{lessons:96,billed_cents:400000,tutor_pay_cents:170000,
+      subject:[{label:"Maths",lessons:52,billed_cents:230000,tutor_pay_cents:95000,margin_cents:135000},{label:"English",lessons:38,billed_cents:160000,tutor_pay_cents:70000,margin_cents:90000},{label:"",lessons:6,billed_cents:10000,tutor_pay_cents:5000,margin_cents:5000}],
+      year:[{label:"Sec 3",lessons:40,billed_cents:190000,tutor_pay_cents:80000,margin_cents:110000},{label:"P6",lessons:56,billed_cents:210000,tutor_pay_cents:90000,margin_cents:120000}],
+      tutor:[{label:"Ravi",no_tutor:false,lessons:60,billed_cents:250000,tutor_pay_cents:110000,margin_cents:140000},{label:"",no_tutor:true,lessons:36,billed_cents:150000,tutor_pay_cents:0,margin_cents:150000}]}};}
   var memberships=[{id:"m1",org_id:"o1",user_id:U,display_name:"Mei",role:"owner",permissions:[],status:"active",created_at:"1"},
     {id:"m2",org_id:"o2",user_id:U,display_name:"Mei",role:"owner",permissions:[],status:"active",created_at:"2"},
     {id:"m3",org_id:"o2",user_id:null,invited_email:"sam@demo.test",display_name:"Sam",role:"staff",permissions:["manage_timetable","issue_invoices"],status:"invited",created_at:"3"},
@@ -85,7 +92,7 @@
       getUser:function(){return Promise.resolve({data:{user:user},error:null});},
       onAuthStateChange:function(){return {data:{subscription:{unsubscribe:function(){}}}};},
       mfa:{getAuthenticatorAssuranceLevel:function(){return Promise.resolve({data:{currentLevel:"aal1",nextLevel:"aal1"},error:null});},listFactors:function(){return Promise.resolve({data:{totp:[]},error:null});}}},
-    from:q, rpc:function(n){if(n==="tutor_my_profile")return Promise.resolve({data:[{membership_id:"m4",org_id:"o2",org_name:"Demo Learning Centre",display_name:"Ravi",phone:"+6591234567",email:"ravi@demo.test"}],error:null});return Promise.resolve({data:n==="org_settings_on"?JSON.parse(JSON.stringify(orgSettings)):(n==="org_plan_status"?{kind:"solo",tier:"free",status:"none",grandfathered:false,has_pro:false,active_students:4,free_limit:5,can_add_student:true}:null),error:null});}, functions:{invoke:function(){return Promise.resolve({data:null,error:null});}},
+    from:q, rpc:function(n,a){if(n==="centre_owner_revenue")return Promise.resolve({data:ownerRevenue(a),error:null});if(n==="tutor_my_profile")return Promise.resolve({data:[{membership_id:"m4",org_id:"o2",org_name:"Demo Learning Centre",display_name:"Ravi",phone:"+6591234567",email:"ravi@demo.test"}],error:null});return Promise.resolve({data:n==="org_settings_on"?JSON.parse(JSON.stringify(orgSettings)):(n==="org_plan_status"?{kind:"solo",tier:"free",status:"none",grandfathered:false,has_pro:false,active_students:4,free_limit:5,can_add_student:true}:null),error:null});}, functions:{invoke:function(){return Promise.resolve({data:null,error:null});}},
     storage:{from:function(){return {createSignedUrl:function(){return Promise.resolve({data:null});},list:function(){return Promise.resolve({data:[],error:null});}};}}
   };}};
 })();
