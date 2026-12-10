@@ -139,6 +139,8 @@
     all.forEach(function(n){ var p=noteParts(n); if(p.length) html+=(multi?'<div class="tr-sn">'+esc(n.name)+'</div>':'')+p.join(""); });
     return html?'<div class="tr-when">'+label+'</div>'+html:"";
   }
+  // "Maths G2": the subject with its stream (old rows that hold G2 in the text read the same).
+  function subjTxt(l){ var p=TL.classParts(l,null); return [p.subject,p.stream].filter(Boolean).join(" "); }
   function renderTeaching(lessons, nameById, exams){
     var doneByStu={};
     lessons.forEach(function(l){ if(l.status!=="done")return; (doneByStu[l.student_id]=doneByStu[l.student_id]||[]).push(l); });
@@ -202,7 +204,7 @@
         return '<div class="teach-row"><div class="tr-time">'+hm(l.start_time)+'</div>'+
           '<div class="tr-body">'+
           '<div class="tr-head"><div class="tr-name"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a>'+
-          (l.subject?'<span class="tr-subj">'+esc(l.subject)+'</span>':'')+'</div>'+btn+'</div>'+
+          (subjTxt(l)?'<span class="tr-subj">'+esc(subjTxt(l))+'</span>':'')+'</div>'+btn+'</div>'+
           '<div class="tr-cols"><div class="tr-notes">'+(ownNote(l,label+"\u2019s note")||recapFor(l,dISO))+'</div>'+examChips(l.student_id)+'</div>'+
           '</div></div>';
       }).join("");
@@ -237,7 +239,7 @@
         }
         return head+'<div class="teach-row"><div class="tr-time">'+hm(l.start_time)+'</div>'+
           '<div class="tr-body"><div class="tr-head"><div class="tr-name"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a>'+
-          (l.subject?'<span class="tr-subj">'+esc(l.subject)+'</span>':'')+'</div>'+
+          (subjTxt(l)?'<span class="tr-subj">'+esc(subjTxt(l))+'</span>':'')+'</div>'+
           '<button class="tnote" data-note-id="'+l.id+'">Add note</button></div>'+
           '</div></div>';
       }).join("");
@@ -257,7 +259,7 @@
     var dObj=new Date(dISO+"T00:00:00");
     var when=dObj.toLocaleDateString("en-SG",{weekday:"long",day:"numeric",month:"long"});
     var isToday=dISO===iso(new Date());
-    var subj=les&&les.subject?les.subject:"";
+    var subj=les?subjTxt(les):"";
     $("tn-title").textContent=(isToday?"Today's note · ":"Note · ")+name;
     $("tn-sub").textContent=when+(subj?" · "+subj:"");
     var multi=les&&TL.subjectsOf(les).length>1;
@@ -347,9 +349,9 @@
       var s=perStudent[l.student_id]||(perStudent[l.student_id]={c:0,owe:0,n:0});
       s.n++; if(l.paid)s.c+=amt; else if(l.status==="done")s.owe+=amt;
       // A several-subject lesson counts once under each subject, its fee split evenly between them
-      var subs=TL.subjectsOf(l);
-      var keys=subs.length>1 ? subs.map(function(x){return [x.name,x.g].filter(Boolean).join(" · ");})
-                             : [[l.subject,l.level].filter(Boolean).join(" · ")||"Unspecified"];
+      var cp=TL.classParts(l,null);   // grouped by Subject · Stream (the year is the student's, not part of the subject)
+      var keys=cp.multi ? cp.subjects.map(function(x){return [x.name,x.stream].filter(Boolean).join(" · ");})
+                        : [[cp.subject,cp.stream].filter(Boolean).join(" · ")||"Unspecified"];
       keys.forEach(function(k){ var ps=perSubject[k]||(perSubject[k]={c:0,n:0}); ps.n++; if(l.paid)ps.c+=amt/keys.length; });
     });
     var billed=collected+owed+upc, due=collected+owed;
@@ -437,9 +439,9 @@
     fyStart=(pr.data&&pr.data.fy_start_month)||1;
     homeProfile=hasOnb?(pr.data||{}):null;
 
-    var sl=await TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split")).eq("active",true);
+    var sl=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); });
 
-    var ls=await TL.scope(window.sb.from("lessons").select("id,student_id,lesson_date,start_time,end_time,amount,paid,status,subject,level,topics,homework,remarks,subject_notes,compensation"));
+    var ls=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select("id,student_id,lesson_date,start_time,end_time,amount,paid,status,subject,level,topics,homework,remarks,subject_notes,compensation"+(on?",stream":""))); });
     var lessons=ls.data||[];
     // A cancelled lesson's billable amount is its compensation (0 if none) — every KPI/
     // chart below reads plain l.amount, so normalizing it once here keeps that code simple.

@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Ledger · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=375">
+<link rel="stylesheet" href="assets/css/app.css?v=376">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .genwrap{display:inline-flex;align-items:stretch}
@@ -73,7 +73,7 @@
     #month-table tbody tr:not(.today-div) td::before{display:none}
     #month-table tbody tr:not(.today-div) td[data-label=""],
     #month-table tbody tr:not(.today-div) td[data-label="Subject"],
-    #month-table tbody tr:not(.today-div) td[data-label="Level"],
+    #month-table tbody tr:not(.today-div) td[data-label="Stream"],
     #month-table tbody tr:not(.today-div) td.acts{display:none}
     #month-table tbody tr:not(.today-div) td[data-label="Date"]{order:1;font-weight:700;color:var(--navy)}
     #month-table tbody tr:not(.today-div) td[data-label="Amount"]{order:2;text-align:right;font-weight:700}
@@ -284,7 +284,7 @@
   .inv-note-btn{all:unset;cursor:pointer;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:2px}
   .inv-note-btn:focus-visible{outline:3px solid rgba(15,118,110,.35);border-radius:4px}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=375">
+<link rel="stylesheet" href="assets/css/dark.css?v=376">
 </head>
 <body>
 <div id="view">
@@ -360,7 +360,8 @@
       <button class="btn" id="rec-selmode" type="button">Select</button>
       <select id="rec-student"><option value="">All students</option></select>
       <select id="rec-subject"><option value="">All subjects</option></select>
-      <select id="rec-level"><option value="">All levels</option></select>
+      <select id="rec-stream" aria-label="Filter by stream"><option value="">All streams</option></select>
+      <select id="rec-year" aria-label="Filter by year"><option value="">All years</option></select>
       <select id="rec-status">
         <option value="">All statuses</option>
         <option value="unpaid">Unpaid</option>
@@ -379,7 +380,7 @@
     </div>
     <div class="empty" id="month-empty" style="display:none"><h3>No lessons this month yet</h3></div>
     <div class="tscroll"><table class="tbl" id="month-table" style="display:none">
-      <thead><tr><th style="width:30px"><input type="checkbox" id="rec-selall" title="Select all"></th><th>Date</th><th>Student</th><th>Subject</th><th>Level</th><th>Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+      <thead><tr><th style="width:30px"><input type="checkbox" id="rec-selall" title="Select all"></th><th>Date</th><th>Student</th><th>Subject</th><th>Stream</th><th>Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody id="month-body"></tbody>
     </table></div>
   </div>
@@ -400,6 +401,7 @@
         <div class="field"><label for="m-cost">Lesson fee</label><input id="m-cost" type="text" disabled></div>
       </div>
       <div class="field" id="m-note-f" style="display:none"><label for="m-note">Why no charge? <span class="opt">Optional</span></label><input id="m-note" list="dl-nocharge" type="text" maxlength="60" placeholder="e.g. Agent commission"><datalist id="dl-nocharge"><option value="Agent commission"><option value="Free trial"><option value="Make-up lesson"></datalist></div>
+      <div class="field"><label for="m-year">Year <span class="opt">Optional</span></label><input id="m-year" type="text" maxlength="40" placeholder="e.g. Sec 3" data-autofill></div>
       <div class="field"><label for="m-subject">Subject <span class="opt">Optional</span></label><input id="m-subject" list="dl-subject" type="text" placeholder="e.g. A-Math"><datalist id="dl-subject"></datalist></div>
       <label id="m-paid-row" style="display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px">
         <input type="checkbox" id="m-paid"> Already paid
@@ -407,7 +409,7 @@
       <details class="more-fields">
         <summary>More details <small>Group lessons</small></summary>
         <div class="more-body">
-          <div class="field"><label for="m-level">Subject level <span class="opt">Optional</span></label><input id="m-level" type="text" list="dl-sublevel" placeholder="e.g. G3" data-autofill><datalist id="dl-sublevel"><option value="G1"><option value="G2"><option value="G3"><option value="HL"><option value="SL"></datalist><span class="fhint">G1, G2 or G3 for this subject (or HL / SL).</span></div>
+          <div class="field"><label for="m-stream">Stream <span class="opt">Optional</span></label><input id="m-stream" type="text" maxlength="20" placeholder="e.g. G3" data-autofill><span class="fhint">G1, G2, G3, HL, SL, Core… for this subject.</span></div>
           <div class="field"><label for="m-split">Split between <span class="opt">Optional</span></label><input id="m-split" type="number" min="1" step="1" value="1">
             <span class="fhint">For group lessons: the fee is shared by this many students. Leave at 1 for one-to-one.</span></div>
         </div>
@@ -508,6 +510,7 @@
 <script src="assets/js/qrlib.js"></script>
 <script src="assets/js/config.js?v=375"></script>
 <script src="assets/js/supabase.js?v=375"></script>
+<script src="assets/js/stream-core.js?v=375"></script>
 <script src="assets/js/menus.js?v=375"></script>
 <script src="assets/js/org-current.js?v=375"></script>
 <script src="assets/js/org-scope.js?v=375"></script>

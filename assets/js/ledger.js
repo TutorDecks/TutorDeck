@@ -27,6 +27,19 @@
   }
 
   function hm(t){return t?t.slice(0,5):"";}
+  // Year · Stream · Subject of a lesson row (stream-core.js; old rows that hold "G2" in the text read the same).
+  function studentOf(id){ for(var i=0;i<students.length;i++) if(String(students[i].id)===String(id)) return students[i]; return null; }
+  // Records table "Subject" cell: the subject name, with the year in grey after it (the stream has its own column).
+  function recSubject(l){ var p=lp(l); if(!p.subject&&!p.year) return '<span class="muted">—</span>'; return (p.subject?esc(p.subject):'<span class="muted">—</span>')+(p.year?' <span class="cls-yr">'+esc(p.year)+'</span>':''); }
+  function lp(l){ return TL.classParts(l,{level:levelById[l.student_id]}); }
+  // A new lesson from a weekly slot: copies subject, stream and level (the year; the student's year if the slot has none).
+  function lessonFromSlot(s,di){
+    return {tutor_id:userId,student_id:s.student_id,slot_id:s.id,lesson_date:di,slot_date:di,start_time:s.start_time,end_time:s.end_time,subject:s.subject,
+      level:TL.streams.splitLevel(s.level).year||TL.streams.yearOnly(levelById[s.student_id])||null,stream:s.stream||TL.classParts(s,null).stream||null,
+      rate:s.rate,split:s.split||1,amount:splitAmt(s.rate,hm(s.start_time),hm(s.end_time),s.split),status:statusFor(di,hm(s.end_time)),paid:false};
+  }
+  // Insert lesson rows. The stream goes in its own column; while the database lacks it, it is folded into `level` and retried once (TL.sg).
+  function insertLessons(rows){ return TL.sg.run(function(on){ return window.sb.from("lessons").insert(TL.orgFields(rows.map(function(r){return TL.sg.payload(r,on,false);}))); }); }
   // A lesson is "done" only once its end time has passed — so a lesson later TODAY stays
   // "scheduled" (date-only comparison wrongly marked every today lesson done). endHM = "HH:MM".
   function statusFor(dateISO,endHM){return new Date(dateISO+"T"+(endHM||"23:59")+":00").getTime()>Date.now()?"scheduled":"done";}
@@ -79,14 +92,14 @@
         if(s.weekday!==wd)return;
         if(TL.pastEnd(endById[s.student_id],di))return;   // student's lessons end on their end_date
         if(seen[s.student_id+"|"+di+"|"+hm(s.start_time)])return;
-        rows.push({tutor_id:userId,student_id:s.student_id,slot_id:s.id,lesson_date:di,slot_date:di,start_time:s.start_time,end_time:s.end_time,subject:s.subject,level:s.level,rate:s.rate,split:s.split||1,amount:splitAmt(s.rate,hm(s.start_time),hm(s.end_time),s.split),status:statusFor(di,hm(s.end_time)),paid:false});
+        rows.push(lessonFromSlot(s,di));
       });
     }
     b.disabled=false;
     if(!rows.length){msg.textContent="That range is already logged \u2014 nothing new to add.";msg.className="msg";return;}
     if(!(await TL.confirm({title:"Log lessons",message:"Add "+TL.plural(rows.length,"lesson")+" for "+rangeText(fromISO,toISO)+"? Lessons already logged are skipped.",confirmText:"Log "+rows.length})))return;
     b.disabled=true;
-    var res=await window.sb.from("lessons").insert(TL.orgFields(rows));
+    var res=await insertLessons(rows);
     b.disabled=false;
     if(res.error){msg.textContent="Couldn't generate: "+res.error.message;msg.className="msg err";return;}
     closeCustom();load();
@@ -368,19 +381,22 @@
     el.value=cur;
   }
   function fillRecFilters(){
-    var stu=[],sub=[],lvl=[];
+    var stu=[],sub=[],str=[],yrs=[];
     allLessons.forEach(function(l){
+      var p=lp(l);
       if(l.student_id&&stu.indexOf(l.student_id)<0)stu.push(l.student_id);
-      if(l.subject&&sub.indexOf(l.subject)<0)sub.push(l.subject);
-      if(l.level&&lvl.indexOf(l.level)<0)lvl.push(l.level);
+      if(p.subject&&sub.indexOf(p.subject)<0)sub.push(p.subject);
+      if(p.stream&&str.indexOf(p.stream)<0)str.push(p.stream);
+      if(p.year&&yrs.indexOf(p.year)<0)yrs.push(p.year);
     });
     stu.sort(function(a,b){return (nameById[a]||"").localeCompare(nameById[b]||"");});
     fillOpt("rec-student",stu.map(function(id){return [id,nameById[id]||"—"];}),"All students");
     fillOpt("rec-subject",sub.sort().map(function(s){return [s,s];}),"All subjects");
-    fillOpt("rec-level",lvl.sort().map(function(s){return [s,s];}),"All levels");
+    fillOpt("rec-stream",str.sort().map(function(s){return [s,s];}),"All streams");
+    fillOpt("rec-year",yrs.sort().map(function(s){return [s,s];}),"All years");
   }
   function clearRecFilters(){
-    ["rec-search","rec-student","rec-subject","rec-level","rec-status"].forEach(function(id){var el=$(id);if(el)el.value="";});
+    ["rec-search","rec-student","rec-subject","rec-stream","rec-year","rec-status"].forEach(function(id){var el=$(id);if(el)el.value="";});
     renderRecords();
   }
   function renderRecords(){
@@ -393,20 +409,21 @@
     var q=($("rec-search")?$("rec-search").value:"").trim().toLowerCase();
     var fStu=$("rec-student")?$("rec-student").value:"";
     var fSub=$("rec-subject")?$("rec-subject").value:"";
-    var fLvl=$("rec-level")?$("rec-level").value:"";
+    var fStr=$("rec-stream")?$("rec-stream").value:"", fYr=$("rec-year")?$("rec-year").value:"";
     var stat=$("rec-status")?$("rec-status").value:"";
-    if(q)rows=rows.filter(function(l){return [nameById[l.student_id],l.subject,l.level].some(function(v){return (v||"").toLowerCase().indexOf(q)>-1;});});
+    if(q)rows=rows.filter(function(l){var p=lp(l);return [nameById[l.student_id],p.subject,p.stream,p.year].some(function(v){return (v||"").toLowerCase().indexOf(q)>-1;});});
     if(fStu)rows=rows.filter(function(l){return l.student_id===fStu;});
-    if(fSub)rows=rows.filter(function(l){return (l.subject||"")===fSub;});
-    if(fLvl)rows=rows.filter(function(l){return (l.level||"")===fLvl;});
+    if(fSub)rows=rows.filter(function(l){return lp(l).subject===fSub;});
+    if(fStr)rows=rows.filter(function(l){return lp(l).stream===fStr;});
+    if(fYr)rows=rows.filter(function(l){return lp(l).year===fYr;});
     if(stat)rows=rows.filter(function(l){
       if(stat==="unpaid")return TL.isOwed(l);
       if(stat==="paid")return l.paid;
       if(stat==="postponed")return !!l.postponed;
       return l.status===stat; // scheduled / cancelled
     });
-    var anyFilter=!!(q||fStu||fSub||fLvl||stat);
-    ["rec-student","rec-subject","rec-level","rec-status"].forEach(function(id){var el=$(id);if(el)el.classList.toggle("on",!!el.value);});
+    var anyFilter=!!(q||fStu||fSub||fStr||fYr||stat);
+    ["rec-student","rec-subject","rec-stream","rec-year","rec-status"].forEach(function(id){var el=$(id);if(el)el.classList.toggle("on",!!el.value);});
     if($("rec-clear"))$("rec-clear").style.display=anyFilter?"":"none";
     var table=$("month-table"),empty=$("month-empty"),body=$("month-body");
     monthById={};rows.forEach(function(l){monthById[l.id]=l;});
@@ -443,7 +460,7 @@
       var cancelBtn=l.status==="cancelled"
         ? '<button class="tact" data-restore="'+l.id+'">Restore</button>'
         : '<button class="tact warn" data-cancel="'+l.id+'">Cancel</button>';
-      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+(l.subject?esc(l.subject):'<span class="muted">—</span>')+'</td><td data-label="Level">'+(l.level?esc(l.level):'<span class="muted">—</span>')+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
+      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+(lp(l).stream?'<span class="cls-pill">'+esc(lp(l).stream)+'</span>':'<span class="muted">—</span>')+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-edit="'+l.id+'">Edit</button>'+cancelBtn+'<button class="tact del" data-delete="'+l.id+'">Delete</button></td></tr>';
     }).join("")
       // every row is newer than today (or filters hid it) — today belongs at the bottom
@@ -480,7 +497,7 @@
     $("rd-sub").textContent=recDate(l.lesson_date)+(time?" · "+time:"");
     var amt=$("rd-amt"); amt.textContent=TL.sgd(l.amount);
     amt.className="owe-total"+(l.paid?" paid":((canc||sched||!(l.amount>0))?" plain":""));
-    var items=[["Subject",l.subject?esc(l.subject):"—"],["Level",l.level?esc(l.level):"—"]];
+    var lpp=lp(l), items=[["Year",lpp.year?esc(lpp.year):"—"],["Stream",lpp.stream?esc(lpp.stream):"—"],["Subject",lpp.subject?esc(lpp.subject):"—"]];
     if(canc)items.push(["Compensation",TL.sgd(l.amount)]);
     items.push(["Status",tag]);
     if(l.charge_note && !(Number(l.amount)>0)) items.push(["Why no charge",esc(l.charge_note)]);
@@ -574,12 +591,12 @@
     var rows=allLessons.filter(function(l){return l.lesson_date>=w.from&&l.lesson_date<=w.to;})
       .sort(function(a,b){return (a.lesson_date+(a.start_time||"")).localeCompare(b.lesson_date+(b.start_time||""));});
     if(!rows.length){TL.alert("No lessons in "+w.label+" ("+w.from+" to "+w.to+").");return;}
-    var lines=[["Date","Student","Subject","Level","Amount (S$)","Status","Paid","Paid date"].join(",")], months={}, tot={paid:0,owed:0};
+    var lines=[["Date","Student","Subject","Stream","Year","Amount (S$)","Status","Paid","Paid date"].join(",")], months={}, tot={paid:0,owed:0};
     rows.forEach(function(l){
       var amt=Number(l.amount)||0, m=l.lesson_date.slice(0,7); months[m]=months[m]||{paid:0,owed:0,n:0}; months[m].n++;
       var billable=l.status==="cancelled"?amt>0:l.status==="done";
       if(l.paid){months[m].paid+=amt;tot.paid+=amt;} else if(billable){months[m].owed+=amt;tot.owed+=amt;}
-      lines.push([l.lesson_date,nameById[l.student_id]||"",l.subject||"",l.level||"",amt.toFixed(2),l.status,l.paid?"Yes":(TL.noCharge(l)?"No charge":"No"),l.paid_date||""].map(csvCell).join(","));
+      lines.push([l.lesson_date,nameById[l.student_id]||"",lp(l).subject,lp(l).stream,lp(l).year,amt.toFixed(2),l.status,l.paid?"Yes":(TL.noCharge(l)?"No charge":"No"),l.paid_date||""].map(csvCell).join(","));
     });
     lines.push("","Monthly summary","Month,Lessons,Collected (S$),Still owed (S$)");
     Object.keys(months).sort().forEach(function(m){lines.push([m,months[m].n,months[m].paid.toFixed(2),months[m].owed.toFixed(2)].join(","));});
@@ -594,10 +611,10 @@
       return l.lesson_date.slice(0,7)===period.y+"-"+pad(period.m+1);
     });
     rows.sort(function(a,b){return (a.lesson_date+(a.start_time||"")).localeCompare(b.lesson_date+(b.start_time||""));});
-    var head=["Date","Start","End","Student","Subject","Level","Amount (S$)","Status","Paid","Paid date"];
+    var head=["Date","Start","End","Student","Subject","Stream","Year","Amount (S$)","Status","Paid","Paid date"];
     var lines=[head.join(",")];
     rows.forEach(function(l){
-      lines.push([l.lesson_date,hm(l.start_time),hm(l.end_time),nameById[l.student_id]||"",l.subject||"",l.level||"",
+      lines.push([l.lesson_date,hm(l.start_time),hm(l.end_time),nameById[l.student_id]||"",lp(l).subject,lp(l).stream,lp(l).year,
         Number(l.amount).toFixed(2),l.status,l.paid?"Yes":(TL.noCharge(l)?"No charge":"No"),l.paid_date||""].map(csvCell).join(","));
     });
     var csv="\ufeff"+lines.join("\r\n");
@@ -820,17 +837,16 @@
     var sid=$("m-student").value;
     var slot=slots.find(function(x){return x.student_id===sid;});
     if(!slot){ // no recurring slot for this student — clear slot-derived fields
-      ["m-start","m-end","m-rate","m-subject","m-level"].forEach(function(id){$(id).value="";});
-      if(subjPick)subjPick.reset();
+      ["m-start","m-end","m-rate"].forEach(function(id){$(id).value="";});
+      subjPick.reset(studentOf(sid));
       $("m-split").value="1"; recalcCost(); return;
     }
     $("m-rate").value=slot.rate!=null?slot.rate:"";
     $("m-split").value=slot.split||1;
     $("m-start").value=hm(slot.start_time);
     $("m-end").value=hm(slot.end_time);
-    $("m-subject").value=slot.subject||"";
-    $("m-level").value=slot.level||"";
-    if(subjPick)subjPick.load(slot.subject,slot.level);
+    subjPick.load(slot,studentOf(sid));
+    $("m-year").value=TL.streams.splitLevel(slot.level).year||TL.streams.yearOnly(levelById[sid]);   // Year: the slot's, else the student's
     recalcCost();
   }
   function openAdd(open, lesson){
@@ -842,8 +858,7 @@
       $("m-title").textContent="Postpone / edit lesson";$("m-save").textContent="Save changes";
       $("m-student").value=lesson.student_id;
       $("m-date").value=lesson.lesson_date;
-      $("m-subject").value=lesson.subject||"";$("m-level").value=lesson.level||"";
-      if(subjPick)subjPick.load(lesson.subject,lesson.level);
+      subjPick.load(lesson,studentOf(lesson.student_id));
       $("m-start").value=hm(lesson.start_time);$("m-end").value=hm(lesson.end_time);
       $("m-rate").value=lesson.rate;$("m-split").value=lesson.split||1;$("m-paid").checked=!!lesson.paid;
       $("m-paid-row").style.display="none";   // payments go through Mark paid (date + screenshot), not this form
@@ -854,7 +869,7 @@
       $("m-title").textContent="Add lesson";$("m-save").textContent="Save lesson";
       $("m-date").value=todayISO();$("m-paid").checked=false;
       $("m-paid-row").style.display="";        // adding an old lesson that was paid at the time
-      ["m-subject","m-level","m-start","m-end","m-rate","m-cost","m-note"].forEach(function(id){$(id).value="";});
+      ["m-subject","m-stream","m-year","m-start","m-end","m-rate","m-cost","m-note"].forEach(function(id){$(id).value="";});
       $("m-split").value="1";
       prefillFromSlot();
     }
@@ -870,18 +885,19 @@
     // status here is always scheduled/done, never cancelled — saving through this form
     // always un-cancels, so any compensation from a prior cancellation no longer applies.
     var fields={student_id:sid,lesson_date:date,start_time:start,end_time:end,
-      subject:$("m-subject").value.trim()||null,level:$("m-level").value.trim()||null,rate:rate,split:split,amount:splitAmt(rate,start,end,split),
+      subject:null,level:null,rate:rate,split:split,amount:splitAmt(rate,start,end,split),
       status:statusFor(date,end),compensation:null};
-    if(subjPick) Object.assign(fields,subjPick.fields());   // one or several subjects
+    Object.assign(fields,subjPick.fields());   // subject + stream + year (one or several subjects)
     if(!editLessonId){ fields.paid=paid; fields.paid_date=paid?date:null; }   // editing leaves payment as it was
     if(hasChargeNote) fields.charge_note=(fields.amount>0)?null:($("m-note").value.trim().slice(0,60)||null);   // only a $0 lesson keeps a reason
     // Postponing lives on the Calendar (tap a lesson → Postpone). Editing here keeps a lesson's ↻ as it was;
     // a brand-new lesson starts not postponed.
     if(!editLessonId) fields.postponed=false;
     $("m-save").disabled=true;
-    var res=editLessonId
-      ? await window.sb.from("lessons").update(fields).eq("id",editLessonId)   // editing never changes one_off
-      : await window.sb.from("lessons").insert(TL.orgFields(Object.assign({tutor_id:userId,one_off:true},fields)));   // manual add = one-off
+    var hadStream=editLessonId&&!!((allLessons.find(function(x){return x.id===editLessonId;})||{}).stream);
+    var res=await TL.sg.run(function(on){ var f=TL.sg.payload(fields,on,hadStream); return editLessonId
+      ? window.sb.from("lessons").update(f).eq("id",editLessonId)   // editing never changes one_off
+      : window.sb.from("lessons").insert(TL.orgFields(Object.assign({tutor_id:userId,one_off:true},f))); });   // manual add = one-off
     $("m-save").disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     // Ticking/unticking "already paid" here must flow through to any invoice covering this lesson.
@@ -906,12 +922,12 @@
         if(s.weekday!==wd)return;
         if(TL.pastEnd(endById[s.student_id],di))return;   // student's lessons end on their end_date
         if(seen[s.student_id+"|"+di+"|"+hm(s.start_time)])return;
-        rows.push({tutor_id:userId,student_id:s.student_id,slot_id:s.id,lesson_date:di,slot_date:di,start_time:s.start_time,end_time:s.end_time,subject:s.subject,level:s.level,rate:s.rate,split:s.split||1,amount:splitAmt(s.rate,hm(s.start_time),hm(s.end_time),s.split),status:statusFor(di,hm(s.end_time)),paid:false});
+        rows.push(lessonFromSlot(s,di));
       });
     }
     if(!rows.length){TL.alert(mo+" is already fully logged — nothing new to add.");return;}
     if(!(await TL.confirm({title:"Log "+mo,message:"Add "+TL.plural(rows.length,"lesson")+" to fill every weekly slot in "+mo+"? Lessons already logged are skipped.",confirmText:"Log "+rows.length})))return;
-    var res=await window.sb.from("lessons").insert(TL.orgFields(rows));
+    var res=await insertLessons(rows);
     if(res.error){TL.alert("Couldn't generate: "+res.error.message);return;}
     load();
   }
@@ -926,11 +942,11 @@
       var d=new Date(mon);d.setDate(mon.getDate()+s.weekday);var di=iso(d);
       if(TL.pastEnd(endById[s.student_id],di))return;   // student's lessons end on their end_date
       if(seen[s.student_id+"|"+di+"|"+hm(s.start_time)])return;
-      rows.push({tutor_id:userId,student_id:s.student_id,slot_id:s.id,lesson_date:di,slot_date:di,start_time:s.start_time,end_time:s.end_time,subject:s.subject,level:s.level,rate:s.rate,split:s.split||1,amount:splitAmt(s.rate,hm(s.start_time),hm(s.end_time),s.split),status:statusFor(di,hm(s.end_time)),paid:false});
+      rows.push(lessonFromSlot(s,di));
     });
     if(!rows.length){TL.alert("This week is already logged — nothing new to add.");return;}
     if(!(await TL.confirm({title:"Log this week",message:"Add "+TL.plural(rows.length,"lesson")+" for "+rangeText(weekStart,weekEnd)+"? Lessons already logged are skipped.",confirmText:"Log "+rows.length})))return;
-    var res=await window.sb.from("lessons").insert(TL.orgFields(rows));
+    var res=await insertLessons(rows);
     if(res.error){TL.alert("Couldn't generate: "+res.error.message);return;}
     load();
   }
@@ -950,20 +966,14 @@
     // with its own subject level from those lessons ("A-Math G2, E-Math G3"), then the YEAR from the student
     // profile ("Sec 4"). Older data kept the G-level on the student ("Sec 4 G3"): that's still shown, after
     // the year, only when none of the billed lessons carries a subject level of its own.
+    // Built from the fields, not guessed from text (owner decision D1): "Maths G2 · Sec 2", "A-Math G2, E-Math G3 · Sec 4".
+    // An old lesson that still holds "G2" in its subject or level gives the same line, and the stream is never printed twice.
     function subjLevel(ls){
       var out=[], done={};
       ls.forEach(function(l){
         var id=l.student_id; if(id==null||done[id])return; done[id]=1;
         var mine=ls.filter(function(x){return String(x.student_id)===String(id);});
-        var subs=[], seen={}, anyG=false;
-        mine.forEach(function(x){
-          var g=TL.subLevel(x.level)||TL.subLevel(x.subject), key=(x.subject||"")+"|"+g;
-          if(g) anyG=true;
-          if((x.subject||g) && !seen[key]){ seen[key]=1; subs.push(x.subject && TL.subLevel(x.subject) ? x.subject : [x.subject,g].filter(Boolean).join(" ")); }
-        });
-        var raw=levelById[id]||(mine[0]&&mine[0].level)||"";
-        var lvl=anyG?TL.yearLevel(raw):raw;
-        var label=[subs.join(", "), lvl].filter(Boolean).join(" · ");
+        var label=TL.invoiceLine(mine,{level:levelById[id]});
         if(label) out.push(label);
       });
       return out.join(", ");
@@ -1558,13 +1568,13 @@
     students=st.data||[];nameById={};contactById={};recipientById={};payByBankById={};levelById={};endById={};householdBy={};students.forEach(function(s){nameById[s.id]=s.name;contactById[s.id]=s.contact;recipientById[s.id]=s.recipient_name;payByBankById[s.id]=!!s.pay_by_bank;levelById[s.id]=s.level||"";endById[s.id]=s.end_date||null;householdBy[s.id]=(function(c){var d=(c||"").replace(/\D/g,"");if(d.length===10&&d.slice(0,2)==="65")d=d.slice(2);return d||null;})(s.contact);});
     studentOptions();
 
-    var sl=await TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split")).eq("active",true);
+    var sl=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); });
     slots=sl.data||[];
 
     var LCOLS="id,student_id,lesson_date,start_time,end_time,subject,level,rate,split,amount,paid,paid_date,status,postponed,compensation";
-    var ls=await TL.scope(window.sb.from("lessons").select(LCOLS+",charge_note"));
+    var ls=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note")); });
     hasChargeNote=!ls.error;
-    if(ls.error) ls=await TL.scope(window.sb.from("lessons").select(LCOLS));   // db/migration_lesson_charge_note.sql not run yet
+    if(ls.error) ls=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":""))); });   // db/migration_lesson_charge_note.sql not run yet
     if(ls.error){$("k-pending").textContent="—";$("out-hint").textContent="Couldn't load: "+ls.error.message;return;}
     var lessons=ls.data||[];
     // A cancelled lesson's billable amount is its compensation (0 if none) — everything
@@ -1625,7 +1635,7 @@
     $("k-projected").textContent=TL.sgd(projected);  if($("k-projected-n"))$("k-projected-n").textContent=period.mode==="all"?r.label:"lessons this month";
   }
   function init(user){
-    if($("m-subject")&&$("m-level"))subjPick=TL.subjectPicker($("m-subject"),$("m-level"));
+    subjPick=TL.subjectPicker($("m-subject"),$("m-stream"),$("m-year"));
     userId=user.id;
     var on=function(id,evt,fn){var el=$(id);if(el)el.addEventListener(evt,fn);};
     try{var sp=TL.store.get("tl_period"); if(sp)period=JSON.parse(sp);}catch(e){}
@@ -1681,7 +1691,7 @@
     ["gen-custom-btn","gen-btn","gen-month-btn"].forEach(function(id){on(id,"click",function(){closeMenus();});});
     on("rec-ftoggle","click",function(){var f=document.querySelector("#rec-view .filters");var open=!f.classList.contains("open");f.classList.toggle("open",open);$("rec-ftoggle").setAttribute("aria-expanded",open?"true":"false");});
     on("rec-search","input",renderRecords);
-    ["rec-student","rec-subject","rec-level","rec-status"].forEach(function(id){on(id,"change",renderRecords);});
+    ["rec-student","rec-subject","rec-stream","rec-year","rec-status"].forEach(function(id){on(id,"change",renderRecords);});
     on("rec-clear","click",clearRecFilters);
     on("rec-selall","change",toggleSelectAllRecords);
     on("rec-selall-m","change",toggleSelectAllRecords);

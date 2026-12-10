@@ -7,6 +7,12 @@
   var $=function(id){return document.getElementById(id);};
   function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
   function hhmm(t){return t?t.slice(0,5):"";}
+  function studentOf(id){for(var i=0;i<allStudents.length;i++)if(String(allStudents[i].id)===String(id))return allStudents[i];return null;}
+  // Planner tile line, as HTML: Subject, a stream pill, the year in grey (the student's year when the slot holds none).
+  function slotSub(s){
+    var p=TL.classParts(s,studentOf(s.student_id));
+    return [p.subject?esc(p.subject):"",p.stream?'<span class="cls-pill">'+esc(p.stream)+'</span>':"",p.year?'<span class="cls-yr">'+esc(p.year)+'</span>':""].filter(Boolean).join(" ");
+  }
   function nameOf(id){for(var i=0;i<allStudents.length;i++)if(allStudents[i].id===id)return allStudents[i].name;return "—";}
   // Household key = normalised phone (matches ledger.js/calendar.js): same number → same household.
   function hhKey(c){var d=String(c||"").replace(/\D/g,"");if(d.length===10&&d.slice(0,2)==="65")d=d.slice(2);return d||null;}
@@ -16,8 +22,10 @@
   }
   var subjPick=null;
   function clearForm(){
-    $("m-subject").value="";$("m-level").value="";if(subjPick)subjPick.reset();$("m-start").value="";$("m-end").value="";$("m-rate").value="";$("m-split").value="1";splitHint();
-    $("m-day").value="0";if(students.length)$("m-student").value=students[0].id;
+    if(students.length)$("m-student").value=students[0].id;
+    subjPick.reset(studentOf($("m-student").value));   // Year defaults to the student's year
+    $("m-start").value="";$("m-end").value="";$("m-rate").value="";$("m-split").value="1";splitHint();
+    $("m-day").value="0";
   }
 
   // Live price under the rate: "1.5 hours × S$50 = S$75 per lesson" (÷ students for a group).
@@ -48,12 +56,13 @@
     if(editingId)return;                 // don't overwrite when editing an existing slot
     var sid=$("m-student").value;
     var slot=allSlots.find(function(x){return x.student_id===sid;});
+    $("m-year").value=TL.streams.yearOnly((studentOf(sid)||{}).level);   // a different student: their year
     if(!slot)return;                     // no existing slot to copy from
     $("m-rate").value=slot.rate!=null?slot.rate:"";
     $("m-split").value=slot.split||1;
     if(!$("m-subject").value&&!(subjPick&&subjPick.isMulti())){
-      $("m-subject").value=slot.subject||""; if(!$("m-level").value)$("m-level").value=slot.level||"";
-      if(subjPick)subjPick.load(slot.subject,slot.level);
+      subjPick.load(slot,studentOf(sid));               // subject + stream (and year) from their existing slot
+      if(!$("m-year").value)$("m-year").value=TL.streams.yearOnly((studentOf(sid)||{}).level);
     }
     splitHint();
   }
@@ -67,7 +76,7 @@
       $("m-title").textContent="Edit slot";$("m-save").textContent="Save changes";
       if($("m-remove")) $("m-remove").style.display="";
       $("m-student").value=slot.student_id;$("m-day").value=slot.weekday;
-      $("m-subject").value=slot.subject||"";$("m-level").value=slot.level||"";if(subjPick)subjPick.load(slot.subject,slot.level);$("m-start").value=hhmm(slot.start_time);
+      subjPick.load(slot,studentOf(slot.student_id));$("m-start").value=hhmm(slot.start_time);
       $("m-end").value=hhmm(slot.end_time);$("m-rate").value=slot.rate;$("m-split").value=slot.split||1;splitHint();
     }else{
       editingId=null;clearForm();
@@ -104,7 +113,7 @@
         var cost=Math.round(TL.amount(s.rate,hhmm(s.start_time),hhmm(s.end_time))/sp*100)/100;dayTotal+=cost;
         return '<div class="slot'+(clash[s.id]?" clash":"")+'" data-edit="'+s.id+'">'+
           '<div class="t">'+hhmm(s.start_time)+"–"+hhmm(s.end_time)+warnBadge(s)+'</div>'+
-          (s.subject||s.level?'<div class="subj">'+esc([s.subject,s.level].filter(Boolean).join(" · "))+'</div>':"")+
+          (slotSub(s)?'<div class="subj">'+slotSub(s)+'</div>':"")+
           '<div class="s">'+esc(nameOf(s.student_id))+'</div>'+
           '<div class="c">'+TL.sgd(cost)+(sp>1?' <span class="muted" style="font-weight:400">(÷'+sp+')</span>':'')+'</div></div>';
       }
@@ -114,7 +123,7 @@
         var sp=s.split||1;
         var cost=Math.round(TL.amount(s.rate,hhmm(s.start_time),hhmm(s.end_time))/sp*100)/100;dayTotal+=cost;
         return '<div class="sg-item'+(clash[s.id]?" clash":"")+'" data-edit="'+s.id+'">'+
-          (s.subject||s.level?'<div class="subj">'+esc([s.subject,s.level].filter(Boolean).join(" · "))+'</div>':"")+
+          (slotSub(s)?'<div class="subj">'+slotSub(s)+'</div>':"")+
           '<div class="s">'+esc(nameOf(s.student_id))+''+warnBadge(s)+'</div>'+
           '<div class="c">'+TL.sgd(cost)+(sp>1?' <span class="muted" style="font-weight:400">(÷'+sp+')</span>':'')+'</div></div>';
       }
@@ -147,12 +156,12 @@
   }
 
   async function load(){
-    var st=await TL.scope(window.sb.from("students").select("id,name,active,contact,end_date")).order("name");
+    var st=await TL.scope(window.sb.from("students").select("id,name,active,contact,end_date,level")).order("name");
     if(!st.error){
       allStudents=st.data||[];students=allStudents.filter(function(s){return s.active!==false && !TL.isEnded(s.end_date);});studentOptions();
       hhById={};allStudents.forEach(function(s){hhById[s.id]=hhKey(s.contact);});
     }
-    var res=await TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split")).eq("active",true);
+    var res=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); });
     if(res.error){$("p-total").textContent="Couldn't load schedule: "+res.error.message;return;}
     allSlots=res.data||[];
     // Only show slots for active students — a discontinued student (or one whose scheduled
@@ -186,11 +195,13 @@
     if(!(rate>=0)){msg.textContent="Enter an hourly rate.";msg.className="msg err";return;}
     var payload={tutor_id:userId,student_id:sid,weekday:parseInt($("m-day").value,10),
       start_time:start,end_time:end,subject:null,level:null,rate:rate,split:Math.max(1,parseInt($("m-split").value,10)||1)};
-    Object.assign(payload,subjPick?subjPick.fields():{subject:$("m-subject").value.trim()||null,level:$("m-level").value.trim()||null});
+    Object.assign(payload,subjPick.fields());   // subject + stream + year (one or several subjects)
+    var had=editingId&&!!((allSlots.find(function(x){return x.id===editingId;})||{}).stream);
     $("m-save").disabled=true;
-    var res=editingId
-      ? await window.sb.from("recurring_slots").update(payload).eq("id",editingId)
-      : await window.sb.from("recurring_slots").insert(TL.orgFields(payload));
+    // The stream goes in its own column; until db/migration_year_stream.sql is run it is folded into `level` (see TL.sg in app.js)
+    var res=await TL.sg.run(function(on){ var p=TL.sg.payload(payload,on,had); return editingId
+      ? window.sb.from("recurring_slots").update(p).eq("id",editingId)
+      : window.sb.from("recurring_slots").insert(TL.orgFields(p)); });
     $("m-save").disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     var wasNew=!editingId;
@@ -222,7 +233,7 @@
   }
 
   function init(user){
-    subjPick=TL.subjectPicker($("m-subject"),$("m-level"));   // one or several subjects, each with its own G-level
+    subjPick=TL.subjectPicker($("m-subject"),$("m-stream"),$("m-year"));   // Year, then Subject + Stream (one or several subjects, each with its own stream)
     userId=user.id;
     $("add-btn").addEventListener("click",function(){openModal(true,null);});
     $("m-cancel").addEventListener("click",function(){openModal(false);});

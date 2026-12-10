@@ -11,6 +11,7 @@
 "use strict";
 const L = require("./_gcal-lib");
 const Core = require("../assets/js/gcal-core.js");
+const Streams = require("../assets/js/stream-core.js");
 
 // Keep working after the reply is sent (Vercel's waitUntil; same thing @vercel/functions exposes).
 function waitUntil() {
@@ -24,10 +25,10 @@ async function runSync(jwt, uid, cal, accessToken) {
   const set = (o) => L.db(jwt, "PATCH", "gcal_links?tutor_id=eq." + uid, o, { Prefer: "return=minimal" });
   let lastNote = 0, noteP = Promise.resolve();
   try {
-    const st = await L.db(jwt, "GET", "students?select=id,name,location");
+    const st = await L.db(jwt, "GET", "students?select=id,name,location,level");
     if (!st.ok) throw new Error("students " + st.status);
-    const names = {}, locs = {};
-    (st.data || []).forEach((x) => { names[x.id] = x.name; locs[x.id] = x.location || ""; });
+    const names = {}, locs = {}, levels = {};
+    (st.data || []).forEach((x) => { names[x.id] = x.name; locs[x.id] = x.location || ""; levels[x.id] = x.level || ""; });
     const google = async (method, path, body) => {
       const r = await fetch("https://www.googleapis.com/calendar/v3" + path, { method,
         headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -37,8 +38,13 @@ async function runSync(jwt, uid, cal, accessToken) {
     };
     const cols = "id,student_id,lesson_date,start_time,end_time,subject,level,amount,paid,status,postponed,slot_id,one_off";
     const res = await Core.syncAll({
-      owner: uid, cal, today: Core.sgToday(), names, locs, google,
-      lessons: async (a, b) => { const r = await L.db(jwt, "GET", "lessons?select=" + cols + "&tutor_id=eq." + uid + "&lesson_date=gte." + a + "&lesson_date=lte." + b); return r.ok ? r.data : null; },
+      owner: uid, cal, today: Core.sgToday(), names, locs, levels, google,
+      lessons: async (a, b) => {   // the stream column may not be on the database yet: ask for it, and without it if PostgREST says it is missing
+        const q = (c) => L.db(jwt, "GET", "lessons?select=" + c + "&tutor_id=eq." + uid + "&lesson_date=gte." + a + "&lesson_date=lte." + b);
+        let r = await q(cols + ",stream");
+        if (!r.ok && Streams.isMissingStreamError(r.data)) r = await q(cols);
+        return r.ok ? r.data : null;
+      },
       ownLessonIds: async (ids) => { const r = await L.db(jwt, "GET", "lessons?select=id&tutor_id=eq." + uid + "&id=in.(" + ids.join(",") + ")"); return r.ok ? r.data.map((x) => x.id) : null; },
       lastLessonDate: async (from) => { const r = await L.db(jwt, "GET", "lessons?select=lesson_date&tutor_id=eq." + uid + "&lesson_date=gte." + from + "&order=lesson_date.desc&limit=1"); return r.ok && r.data[0] ? r.data[0].lesson_date : null; },
       progress: (label) => { if (Date.now() - lastNote > 1500) { lastNote = Date.now(); noteP = set({ sync_note: "Syncing " + label + "…" }); } },

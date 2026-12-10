@@ -23,15 +23,16 @@
     student=sres.data;setTitle(student.name);
 
     var LCOLS="id,slot_id,slot_date,lesson_date,start_time,end_time,subject,level,amount,paid,status,topics,homework,remarks,subject_notes,compensation";
-    var lres=await TL.scope(window.sb.from("lessons").select(LCOLS+",charge_note")).eq("student_id",sid);
-    if(lres.error) lres=await TL.scope(window.sb.from("lessons").select(LCOLS)).eq("student_id",sid);   // charge_note migration not run yet
+    // `stream` and `charge_note` come from migrations that may not have been run yet: each is dropped if the database says it is missing
+    var lres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note")).eq("student_id",sid); });
+    if(lres.error) lres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":""))).eq("student_id",sid); });   // charge_note migration not run yet
     lessons=lres.data||[];
     // A cancelled lesson's billable amount is its compensation (0 if none) — every KPI/
     // table below reads plain l.amount, so normalizing it once here keeps that code simple.
     lessons.forEach(function(l){ if(l.status==="cancelled") l.amount=Number(l.compensation)||0; });
     var xres=await TL.scope(window.sb.from("exams").select("id,exam_date,assessment_type,subject,topics,remarks,score,max_score")).eq("student_id",sid);
     exams=xres.data||[];
-    var slres=await TL.scope(window.sb.from("recurring_slots").select("id,weekday,start_time,end_time,subject,level,rate")).eq("student_id",sid).eq("active",true);
+    var slres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,weekday,start_time,end_time,subject,level,rate"+(on?",stream":""))).eq("student_id",sid).eq("active",true); });
     slots=slres.data||[];
     if(schM==null){ var nn=new Date(); schY=nn.getFullYear(); schM=nn.getMonth(); }
 
@@ -64,9 +65,8 @@
     if(student.location)lines.push('<span class="ii">'+ic("pin")+'<span>'+esc(student.location)+'</span></span>');
     if(student.recipient_name)lines.push('<span class="ii">'+ic("msg")+'<span>Messages to <b>'+esc(student.recipient_name)+'</b></span></span>');
     if(student.notes)lines.push('<span class="ii">'+ic("note")+'<span>'+esc(student.notes)+'</span></span>');
-    // Year only once the subjects carry their own G-level (older profiles may say "Sec 4 G3").
-    var anyG=slots.some(function(x){return TL.subLevel(x.level)||TL.subLevel(x.subject);});
-    var lvlTxt=anyG?TL.yearLevel(student.level):(student.level||"");
+    // The header always shows the Year; the stream belongs to each subject (older profiles may say "Sec 4 G3": the G3 is dropped here).
+    var lvlTxt=TL.streams.yearOnly(student.level);
     var chips=(lvlTxt?'<span class="lvl">'+esc(lvlTxt)+'</span>':'')+
       (!student.active?'<span class="lvl off">Discontinued</span>':'')+
       (student.end_date&&student.active?'<span class="lvl soft">Until '+prettyDate(student.end_date)+'</span>':'');
@@ -139,7 +139,7 @@
         ?'<span class="kind-tag">cancelled</span>'+(l.amount>0?(l.paid?' <span class="badge paid">Paid</span>':' <span class="badge owed">Unpaid</span>'):'')
         :(l.status==="scheduled"?'<span class="kind-tag">scheduled</span>':(l.paid?'<span class="badge paid">Paid</span>':(TL.noCharge(l)?'<span class="badge nocharge">No charge'+(l.charge_note?' · '+esc(l.charge_note):'')+'</span>':'<span class="badge owed">Unpaid</span>')));
       return '<tr data-lid="'+l.id+'"><td data-label="Date">'+prettyDate(l.lesson_date)+'</td>'+
-        '<td data-label="Subject">'+(l.subject?esc(l.subject):'<span class="muted">—</span>')+'</td>'+
+        '<td data-label="Subject">'+(TL.classLabel(l,student,"auto")?esc(TL.classLabel(l,student,"auto")):'<span class="muted">—</span>')+'</td>'+
         '<td data-label="Amount">'+TL.sgd(l.amount)+'</td>'+
         '<td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-led="'+l.id+'">Edit</button></td></tr>';
@@ -186,7 +186,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes recorded</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(l.subject?' · '+esc(l.subject):"")+'</span></div>'+bits+'</div>';
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span></div>'+bits+'</div>';
     }).join("")+'</div>';
   }
 
@@ -206,13 +206,15 @@
     lessons.concat(slots||[]).forEach(function(x){TL.subjectsOf({subject:x.subject}).forEach(function(s){if(s.name&&u.indexOf(s.name)<0)u.push(s.name);});});
     el.innerHTML=u.sort().map(function(n){return '<option value="'+String(n).replace(/"/g,"&quot;")+'">';}).join("");
   }
+  // Weekly slot line: "Maths G2" (the Year is in the header). Old slots that hold "G2" in level or subject read the same.
+  function slotLine(s){ var p=TL.classParts(s,student); return [p.subject,p.stream].filter(Boolean).join(" "); }
   function openLesson(id){
     var l=lessons.filter(function(x){return x.id===id;})[0];if(!l)return;
     lessonId=id;
     var cancelled=l.status==="cancelled";
     $("l-title").textContent="Edit lesson · "+prettyDate(l.lesson_date);
-    $("l-date").value=l.lesson_date||"";$("l-subject").value=l.subject||"";$("l-level").value=l.level||"";
-    if(lPick){fillLessonSubjects();lPick.load(l.subject,l.level);}
+    $("l-date").value=l.lesson_date||"";
+    fillLessonSubjects();lPick.load(l,student);       // Year, Stream, Subject from the lesson (old rows that hold "G2" in the text are split)
     // l.amount is already normalized to the compensation for a cancelled lesson, so this
     // field doubles as the compensation editor here — no separate UI needed.
     $("l-amount").value=(l.amount!=null?l.amount:"");renderLessonPay(l);
@@ -229,11 +231,11 @@
     var date=$("l-date").value,msg=$("l-msg");
     if(!date){msg.textContent="Set a date.";msg.className="msg err";return;}
     var val=Number($("l-amount").value)||0;
-    var fields=Object.assign({lesson_date:date},lPick?lPick.fields():{subject:$("l-subject").value.trim()||null});   // subject + level (one or several); payment is recorded with Mark paid
+    var fields=Object.assign({lesson_date:date},lPick.fields());   // subject + stream + year (one or several subjects); payment is recorded with Mark paid
     if(l.status==="cancelled") fields.compensation=val>0?val:null;
     else fields.amount=val;
     var b=$("l-save");b.disabled=true;
-    var res=await window.sb.from("lessons").update(fields).eq("id",lessonId);
+    var res=await TL.sg.run(function(on){ return window.sb.from("lessons").update(TL.sg.payload(fields,on,!!l.stream)).eq("id",lessonId); });
     b.disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     closeLesson();load();
@@ -290,7 +292,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes yet</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(l.subject?' · '+esc(l.subject):"")+'</span>'+
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span>'+
         '<button class="tact" data-note="'+l.id+'">'+(has?"Edit":"Add notes")+'</button></div>'+bits+'</div>';
     }).join("")+'</div>';
     $("p-notes").querySelectorAll("[data-note]").forEach(function(b){b.addEventListener("click",function(){openNotes(b.dataset.note);});});
@@ -328,7 +330,7 @@
     var rows=slots.map(function(s){
       return '<div class="slotline">'+
         '<span class="slt">'+DOW[s.weekday]+" "+hhmm(s.start_time)+"–"+hhmm(s.end_time)+'</span>'+
-        '<span class="slsub">'+esc([s.subject, TL.subLevel(s.subject)?"":TL.subLevel(s.level)].filter(Boolean).join(" "))+'</span>'+
+        '<span class="slsub">'+esc(slotLine(s))+'</span>'+
         '<span class="slc">'+TL.sgd(TL.amount(s.rate,hhmm(s.start_time),hhmm(s.end_time)))+'</span></div>';
     }).join("");
     $("p-slots").innerHTML='<div class="slotwrap">'+rows+link+'</div>';
@@ -520,7 +522,7 @@
   }
 
   function init(user){
-    if($("l-subject")&&$("l-level"))lPick=TL.subjectPicker($("l-subject"),$("l-level"));
+    lPick=TL.subjectPicker($("l-subject"),$("l-stream"),$("l-year"));
     userId=user.id;
     $("n-cancel").addEventListener("click",closeNotes);
     $("n-modal").addEventListener("click",function(e){if(e.target===$("n-modal"))closeNotes();});

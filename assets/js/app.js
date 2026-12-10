@@ -485,30 +485,33 @@ window.TL = (function () {
   var SUBLVL_RE = /\b(G[1-3]|HL|SL)\b/i;
   function subLevel(s) { var m = SUBLVL_RE.exec(String(s || "")); return m ? m[1].toUpperCase() : ""; }
   function yearLevel(s) { return String(s || "").replace(new RegExp(SUBLVL_RE.source, "gi"), "").replace(/\s{2,}/g, " ").trim(); }
-  // ---- Several subjects in one slot / lesson ----
-  // Stored in the existing subject text as "A-Math G3 + Physics G2" with the level column left empty, so
-  // every screen that just shows [subject, level] stays right and lessons generated from a slot copy it as is.
-  // A single subject keeps the old shape: subject "A-Math", level "G3".
-  var SUBJ_TAIL = /\s+(G[1-3]|HL|SL)$/i;
-  function subjectsOf(row) {
-    var txt = String((row && row.subject) || "").trim(); if (!txt) return [];
-    var parts = txt.split(/\s+\+\s+/).map(function (p) { return p.trim(); }).filter(Boolean);
-    return parts.map(function (p) {
-      var m = SUBJ_TAIL.exec(p), name = m ? p.slice(0, m.index).trim() : p, g = m ? m[1].toUpperCase() : "";
-      if (parts.length === 1 && !g) g = subLevel(row && row.level);
-      return { name: name || p, g: g };
-    });
-  }
+  // ---- Year · Stream · Subject (assets/js/stream-core.js holds the pure rules and has the unit tests) ----
+  // Subject = the name; Stream = G1/G2/G3/HL/SL/Core… in the `stream` column; Year = students.level (a slot / lesson may
+  // hold a frozen copy in .level). Several subjects in one slot stay in the subject text as "A-Math G3 + Physics G2".
+  // subjectsOf -> [{name, stream, g}] (g = stream, kept for the pages that still read .g).
+  var TDS = window.TDStream;
+  function subjectsOf(row) { return TDS.subjectsOf(row); }
   function subjectText(list) {
-    return (list || []).map(function (s) { return s.name + (s.g ? " " + s.g : ""); }).join(" + ");
+    return (list || []).map(function (s) { var g = s.stream != null ? s.stream : s.g; return s.name + (g ? " " + g : ""); }).join(" + ");
   }
-  // Columns to save for a list of {name, g}.
-  function subjectFields(list) {
-    list = (list || []).map(function (s) { return { name: String(s.name || "").trim(), g: String(s.g || "").trim().toUpperCase() }; })
-      .filter(function (s) { return s.name; });
-    if (!list.length) return { subject: null, level: null };
-    if (list.length === 1) return { subject: list[0].name, level: list[0].g || null };
-    return { subject: subjectText(list), level: null };
+  // Columns to save for a list of {name, stream}: {subject, stream}.
+  function subjectFields(list) { return TDS.subjectFields(list); }
+  // The stream column ships separately (db/migration_year_stream.sql). Until it is on the database these keep every query
+  // working: sg.run(build) runs build(on) with the column and, if the database says it is missing, once more without it;
+  // sg.write(row, hadStream) is the payload (a stream goes back into `level` while the column is missing); the miss is
+  // remembered for ten minutes (TL.store key "nostream"). See README, "Year · Stream · Subject".
+  var SG = TDS.createGuard({ get: function () { return store.get("nostream"); }, set: function (v) { store.set("nostream", v); } });
+  var sg = {
+    run: SG.run, cols: SG.cols, missing: SG.missing,
+    write: function (row, hadStream) { return SG.prepare(row, hadStream); },
+    // on = the value build() was given, so a retry folds and a first try does not
+    payload: function (row, on, hadStream) { return TDS.prepareWrite(row, on, hadStream); }
+  };
+  // Label for a lesson / slot row in the calendar, ledger, lists. mode: "long" (default) | "short" | "phone" | "auto"
+  // ("auto" = phone on a narrow screen, long otherwise).
+  function classLabel(row, student, mode, opts) {
+    if (mode === "auto") mode = (window.matchMedia && window.matchMedia("(max-width:820px)").matches) ? "phone" : "long";
+    return TDS.classLabel(row, student, mode, opts);
   }
   function subjKey(n) { return String(n || "").trim().toLowerCase(); }
   function hasSubject(row, name) {
@@ -590,114 +593,170 @@ window.TL = (function () {
       });
     } };
   }
-  // Subject field that can hold several subjects, each with its own G1/G2/G3. Wraps a page's existing
-  // subject + level inputs: with one subject they behave exactly as before; "+ Add another subject" switches
-  // to a list of rows (and hides the single inputs). fields() → {subject, level} to save.
-  var GOPTS = ["", "G1", "G2", "G3", "HL", "SL"];
-  function subjectPicker(subjInput, levelInput) {
+  // Subject + Stream (+ optional Year) fields. Wraps a page's existing inputs: with one subject they are a two-input row
+  // (Subject | Stream) exactly like the phone hotfix; "+ Add another subject" switches to rows that each carry their own
+  // stream (stored as today's "A-Math G3 + Physics G2" text). Stream chips: the 12 standard words plus the tutor's own
+  // (saved per tutor with TL.store key "streams"). yearInput is optional: a separate Year box the page keeps in the form.
+  // fields() -> {subject, stream[, level]}; the page saves them with TL.sg.write so a missing `stream` column still works.
+  function ownStreams() {
+    try { var a = JSON.parse(store.get("streams") || "[]"); return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string" && x; }) : []; } catch (e) { return []; }
+  }
+  function saveOwnStreams(a) { store.set("streams", JSON.stringify(a.slice(0, 30))); }
+  function subjectPicker(subjInput, streamInput, yearInput) {
+    var TS = window.TDStream;
     var subjField = subjInput.closest(".field") || subjInput.parentNode;
-    var levelField = levelInput ? (levelInput.closest(".field") || null) : null;
+    var streamField = streamInput ? (streamInput.closest(".field") || null) : null;
     var wrap = document.createElement("div"); wrap.className = "msub";
-    wrap.innerHTML = '<div class="msub-lbl" style="display:none">Subjects <span>each with its own level</span></div><div class="msub-rows"></div><div class="msub-sug" role="group" aria-label="Suggestions"></div><button type="button" class="link-btn msub-add">+ Add another subject</button>';
+    wrap.innerHTML = '<div class="msub-lbl" style="display:none">Subjects <span>each with its own stream</span></div><div class="msub-rows"></div><div class="msub-sug" role="group" aria-label="Subject suggestions"></div>' +
+      '<div class="msub-st" role="group" aria-label="Stream"></div><button type="button" class="link-btn msub-add">+ Add another subject</button>';
     subjField.parentNode.insertBefore(wrap, subjField.nextSibling);
-    var rowsEl = wrap.querySelector(".msub-rows"), addBtn = wrap.querySelector(".msub-add"), sugEl = wrap.querySelector(".msub-sug"), multi = false;
+    var rowsEl = wrap.querySelector(".msub-rows"), addBtn = wrap.querySelector(".msub-add"), sugEl = wrap.querySelector(".msub-sug"), stEl = wrap.querySelector(".msub-st"), multi = false;
     // Suggestions come from the page's <datalist> but are shown as tappable chips: a native datalist can't be opened by
     // tapping on Android Chrome (it only shows after typing, and not at all with some keyboards). Typing stays free.
     var dl = subjInput.getAttribute("list"); if (dl) subjInput.removeAttribute("list");
-    if (levelInput) levelInput.removeAttribute("list");
-    // ONE subject = the same two-field row as several: subject + level side by side (the level used to hide under
-    // "More details" as a lone text box). The inputs keep their ids, so every page keeps reading them as before.
+    if (streamInput) streamInput.removeAttribute("list");
+    // ONE subject = the same two-field row as several: subject + stream side by side. The inputs keep their ids.
     var oneRow = document.createElement("div"); oneRow.className = "msub-row msub-one";
     subjInput.parentNode.insertBefore(oneRow, subjInput); oneRow.appendChild(subjInput);
     subjInput.classList.add("msub-name"); subjInput.setAttribute("aria-label", "Subject"); subjInput.setAttribute("autocomplete", "off");
-    if (levelInput) {
-      oneRow.appendChild(levelInput); levelInput.classList.add("msub-g"); levelInput.placeholder = "Level"; levelInput.setAttribute("aria-label", "Level for this subject");
-      levelInput.setAttribute("autocomplete", "off"); levelInput.setAttribute("autocapitalize", "characters");
-      if (levelField) levelField.style.display = "none";
-      levelInput.addEventListener("change", function () { var v = levelInput.value.trim(); if (/^(g[1-3]|hl|sl)$/i.test(v)) levelInput.value = v.toUpperCase(); renderSug(); });
+    subjInput.maxLength = TS.MAX.subject;
+    if (streamInput) {
+      oneRow.appendChild(streamInput); streamInput.classList.add("msub-g"); streamInput.placeholder = "Stream"; streamInput.setAttribute("aria-label", "Stream for this subject");
+      streamInput.setAttribute("autocomplete", "off"); streamInput.maxLength = TS.MAX.stream;
+      if (streamField) streamField.style.display = "none";
+      streamInput.addEventListener("change", function () { streamInput.value = TS.cleanStream(streamInput.value); renderSt(); });
+      streamInput.addEventListener("input", renderSt);
     }
-    var active = subjInput;
+    var active = subjInput, addingOwn = false;
     function fire(el) { ["input", "change"].forEach(function (n) { el.dispatchEvent(new Event(n, { bubbles: true })); }); }
     function names() {
       var out = [], el = dl && document.getElementById(dl);
       if (el) Array.prototype.forEach.call(el.options || el.querySelectorAll("option"), function (o) { var v = o.value || o.getAttribute("value"); if (v && out.indexOf(v) < 0) out.push(v); });
       return out;
     }
+    function allStreams() {
+      var own = ownStreams().filter(function (o) { return TS.DEFAULTS.map(function (d) { return d.toLowerCase(); }).indexOf(o.toLowerCase()) < 0; });
+      return { std: TS.DEFAULTS, own: own };
+    }
     function renderSug() {
       var typed = (active.value || "").trim().toLowerCase();
       var list = names().filter(function (n) { return n.toLowerCase() !== typed && (!typed || n.toLowerCase().indexOf(typed) >= 0); }).slice(0, 8);
-      var h = list.map(function (n) { return '<button type="button" class="msub-chip" data-sub="' + esc(n) + '">' + esc(n) + '</button>'; }).join("");
-      if (!multi && levelInput) {
-        var cur = subLevel(levelInput.value);
-        h += (h ? '<span class="msub-sep"></span>' : '') + GOPTS.filter(Boolean).map(function (g) { return '<button type="button" class="msub-chip" data-lvl="' + g + '" aria-pressed="' + (cur === g) + '">' + g + '</button>'; }).join("");
-      }
       // Rebuild only when the set of chips changed. A blur (the field's own "change") fires between a finger going down on
       // a chip and the click, and replacing the button then would swallow the tap.
-      var key = list.join("\u0001") + "|" + (!multi && levelInput ? "L" : "");
-      if (sugEl.getAttribute("data-k") === key) {
-        if (!multi && levelInput) Array.prototype.forEach.call(sugEl.querySelectorAll("[data-lvl]"), function (c) { c.setAttribute("aria-pressed", String(subLevel(levelInput.value) === c.dataset.lvl)); });
-        return;
+      var key = list.join("\u0001");
+      if (sugEl.getAttribute("data-k") === key) return;
+      sugEl.setAttribute("data-k", key);
+      sugEl.innerHTML = list.map(function (n) { return '<button type="button" class="msub-chip" data-sub="' + esc(n) + '">' + esc(n) + '</button>'; }).join("");
+      sugEl.style.display = list.length ? "" : "none";
+    }
+    function renderSt() {
+      if (multi || !streamInput) { stEl.style.display = "none"; return; }
+      var a = allStreams(), cur = TS.cleanStream(streamInput.value).toLowerCase();
+      var key = a.own.join("\u0001") + "|" + (addingOwn ? "A" : "");
+      if (stEl.getAttribute("data-k") === key) {
+        Array.prototype.forEach.call(stEl.querySelectorAll("[data-st]"), function (c) { c.setAttribute("aria-pressed", String(c.dataset.st.toLowerCase() === cur)); });
+        stEl.style.display = ""; return;
       }
-      sugEl.setAttribute("data-k", key); sugEl.innerHTML = h; sugEl.style.display = h ? "" : "none";
+      stEl.setAttribute("data-k", key); stEl.style.display = "";
+      var h = '<span class="msub-stl">Stream</span>' + a.std.map(function (g) { return '<button type="button" class="msub-chip" data-st="' + esc(g) + '" aria-pressed="' + (g.toLowerCase() === cur) + '">' + esc(g) + '</button>'; }).join("");
+      h += a.own.map(function (g) { return '<span class="msub-own"><button type="button" class="msub-chip" data-st="' + esc(g) + '" aria-pressed="' + (g.toLowerCase() === cur) + '">' + esc(g) + '</button><button type="button" class="msub-ownx" data-rm="' + esc(g) + '" aria-label="Remove ' + esc(g) + ' from my streams">×</button></span>'; }).join("");
+      h += addingOwn ? '<span class="msub-addown"><input type="text" class="msub-ownin" maxlength="' + TS.MAX.stream + '" placeholder="My own" aria-label="Your own stream"><button type="button" class="msub-chip" data-addown="1">Add</button></span>'
+                     : '<button type="button" class="msub-chip msub-plus" data-own="1">+ my own</button>';
+      stEl.innerHTML = h;
+      var inp = stEl.querySelector(".msub-ownin"); if (inp) inp.focus();
+    }
+    function addOwn(val) {
+      val = TS.cleanStream(val); addingOwn = false;
+      if (val) {
+        var isStd = TS.DEFAULTS.some(function (d) { return d.toLowerCase() === val.toLowerCase(); });
+        if (!isStd) { var o = ownStreams(); if (!o.some(function (x) { return x.toLowerCase() === val.toLowerCase(); })) { o.push(val); saveOwnStreams(o); } }
+        streamInput.value = val; fire(streamInput);
+      }
+      stEl.removeAttribute("data-k"); renderSt();
     }
     sugEl.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest(".msub-chip") : null; if (!b) return;
       if (b.dataset.sub != null) { active.value = b.dataset.sub; fire(active); }
-      else if (b.dataset.lvl && levelInput) {   // keep a year part ("Sec 3") and set only the G-level after it
-        var cur = levelInput.value.trim(), year = yearLevel(cur), same = subLevel(cur) === b.dataset.lvl;
-        levelInput.value = same ? year : (year ? year + " " : "") + b.dataset.lvl; fire(levelInput);
-      }
       renderSug();
+    });
+    stEl.addEventListener("click", function (e) {
+      var t = e.target; if (!t || !t.closest) return;
+      var b = t.closest("button"); if (!b) return;
+      if (b.dataset.rm != null) { saveOwnStreams(ownStreams().filter(function (x) { return x !== b.dataset.rm; })); stEl.removeAttribute("data-k"); renderSt(); return; }
+      if (b.dataset.own) { addingOwn = true; stEl.removeAttribute("data-k"); renderSt(); return; }
+      if (b.dataset.addown) { addOwn(stEl.querySelector(".msub-ownin").value); return; }
+      if (b.dataset.st != null && streamInput) {       // tap again to clear
+        streamInput.value = TS.cleanStream(streamInput.value).toLowerCase() === b.dataset.st.toLowerCase() ? "" : b.dataset.st;
+        fire(streamInput); renderSt();
+      }
+    });
+    stEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target.classList && e.target.classList.contains("msub-ownin")) { e.preventDefault(); addOwn(e.target.value); }
+      else if (e.key === "Escape" && addingOwn) { addingOwn = false; stEl.removeAttribute("data-k"); renderSt(); }
     });
     function track(e) { var t = e.target; if (t && t.classList && t.classList.contains("msub-name")) { active = t; renderSug(); } }
     wrap.addEventListener("focusin", track); subjInput.addEventListener("focus", function () { active = subjInput; renderSug(); });
     subjInput.addEventListener("input", renderSug); rowsEl.addEventListener("input", function (e) { if (e.target === active) renderSug(); });
+    function streamOptions(sel) {
+      var a = allStreams(), list = [""].concat(a.std, a.own);
+      if (sel && list.map(function (x) { return x.toLowerCase(); }).indexOf(sel.toLowerCase()) < 0) list.push(sel);
+      return list.map(function (g) { return '<option value="' + esc(g) + '"' + (g.toLowerCase() === (sel || "").toLowerCase() ? " selected" : "") + '>' + esc(g || "Stream") + '</option>'; }).join("");
+    }
     function rowHtml(s) {
-      return '<div class="msub-row"><input type="text" class="msub-name" placeholder="Subject" aria-label="Subject" autocomplete="off" value="' + esc(s.name || "") + '">' +
-        '<select class="msub-g" aria-label="Level for this subject">' + GOPTS.map(function (g) { return '<option value="' + g + '"' + (g === (s.g || "") ? " selected" : "") + '>' + (g || "Level") + '</option>'; }).join("") + '</select>' +
+      return '<div class="msub-row"><input type="text" class="msub-name" placeholder="Subject" aria-label="Subject" autocomplete="off" maxlength="' + TS.MAX.subject + '" value="' + esc(s.name || "") + '">' +
+        '<select class="msub-g" aria-label="Stream for this subject">' + streamOptions(s.stream || s.g || "") + '</select>' +
         '<button type="button" class="msub-x" aria-label="Remove subject">×</button></div>';
     }
     function rows() {
       return Array.prototype.map.call(rowsEl.querySelectorAll(".msub-row"), function (r) {
-        return { name: r.querySelector(".msub-name").value.trim(), g: r.querySelector(".msub-g").value };
+        var g = TS.cleanStream(r.querySelector(".msub-g").value);
+        return { name: r.querySelector(".msub-name").value.trim(), stream: g, g: g };
       });
     }
     function setMulti(list) {
       multi = true; subjField.style.display = "none"; wrap.querySelector(".msub-lbl").style.display = "";
-      rowsEl.innerHTML = list.map(rowHtml).join(""); wire(); active = rowsEl.querySelector(".msub-name") || subjInput; renderSug();
+      rowsEl.innerHTML = list.map(rowHtml).join(""); wire(); active = rowsEl.querySelector(".msub-name") || subjInput; renderSug(); renderSt();
     }
     function setSingle(s) {
       multi = false; rowsEl.innerHTML = ""; subjField.style.display = ""; wrap.querySelector(".msub-lbl").style.display = "none";
-      if (s) { subjInput.value = s.name || ""; if (levelInput) levelInput.value = s.g || ""; }
-      active = subjInput; renderSug();
+      if (s) { subjInput.value = s.name || ""; if (streamInput) streamInput.value = s.stream || s.g || ""; }
+      active = subjInput; renderSug(); renderSt();
     }
     function wire() {
       rowsEl.querySelectorAll(".msub-x").forEach(function (b) {
         b.onclick = function () {
           b.closest(".msub-row").remove();
-          var left = rows(); if (left.length <= 1) setSingle(left[0] || { name: "", g: "" });
+          var left = rows(); if (left.length <= 1) setSingle(left[0] || { name: "", stream: "" });
         };
       });
     }
     addBtn.addEventListener("click", function () {
-      var cur = multi ? rows() : [{ name: subjInput.value.trim(), g: subLevel(levelInput ? levelInput.value : "") }];
-      cur.push({ name: "", g: "" }); setMulti(cur);
+      var cur = multi ? rows() : [{ name: subjInput.value.trim(), stream: TS.cleanStream(streamInput ? streamInput.value : "") }];
+      cur.push({ name: "", stream: "" }); setMulti(cur);
       var names2 = rowsEl.querySelectorAll(".msub-name"); names2[names2.length - 1].focus();
     });
-    renderSug();
+    renderSug(); renderSt();
     return {
-      // Fill from a saved slot / lesson (call after the page has set its own inputs).
-      load: function (subject, level) {
-        var list = subjectsOf({ subject: subject, level: level });
-        if (list.length >= 2) setMulti(list); else setSingle(null);
+      // Fill every field from a saved slot / lesson row. student (optional) supplies the year the Year box hints at.
+      load: function (row, student) {
+        row = row || {};
+        var list = TS.subjectsOf(row);
+        if (list.length >= 2) setMulti(list);
+        else { setSingle(list[0] ? { name: list[0].name, stream: list[0].stream } : { name: "", stream: "" }); if (!list[0] && streamInput) streamInput.value = TS.classParts(row, null).stream; }
+        if (yearInput) { yearInput.value = TS.splitLevel(row.level).year; if (student) yearInput.placeholder = student.level ? "Student: " + TS.yearOnly(student.level) : "e.g. Sec 3"; }
       },
-      reset: function () { setSingle(null); },
-      refresh: renderSug,
+      reset: function (student) {
+        setSingle({ name: "", stream: "" }); if (subjInput) subjInput.value = ""; if (streamInput) streamInput.value = "";
+        if (yearInput) { yearInput.value = student ? TS.yearOnly(student.level) : ""; }
+      },
+      refresh: function () { renderSug(); renderSt(); },
       isMulti: function () { return multi; },
-      list: function () { return multi ? rows().filter(function (s) { return s.name; }) : subjectsOf({ subject: subjInput.value, level: levelInput ? levelInput.value : "" }); },
+      list: function () { return multi ? rows().filter(function (s) { return s.name; }) : TS.subjectsOf({ subject: subjInput.value, stream: streamInput ? streamInput.value : "" }); },
       fields: function () {
-        if (!multi) return { subject: subjInput.value.trim() || null, level: levelInput ? (levelInput.value.trim() || null) : null };
-        return subjectFields(rows());
+        var f = multi ? TS.subjectFields(rows()) : TS.subjectFields([{ name: subjInput.value, stream: streamInput ? streamInput.value : "" }]);
+        if (!multi && !f.subject && streamInput && TS.cleanStream(streamInput.value)) f.stream = TS.cleanStream(streamInput.value);   // a stream with no subject yet
+        if (yearInput) f.level = TS.cleanYear(yearInput.value) || null;
+        return f;
       }
     };
   }
@@ -1413,6 +1472,7 @@ window.TL = (function () {
            promotePastLessons: promotePastLessons, postalLookup: postalLookup, wirePostal: wirePostal,
            todayISO: todayISO, isEnded: isEnded, pastEnd: pastEnd, isOwed: isOwed, noCharge: noCharge, syncInvoicesForLessons: syncInvoicesForLessons,
            dialog: dialog, toast: toast, firstName: firstName, subLevel: subLevel, yearLevel: yearLevel,
+           sg: sg, classLabel: classLabel, classParts: TDS.classParts, invoiceLine: TDS.invoiceLine, streams: TDS,
            subjectsOf: subjectsOf, subjectText: subjectText, subjectFields: subjectFields, hasSubject: hasSubject, notesOf: notesOf, noteFor: noteFor,
            hasNote: hasNote, notesPayload: notesPayload, prevNote: prevNote, noteEditor: noteEditor, subjectPicker: subjectPicker,
            examRows: examRows, studentSubjects: studentSubjects, cvTip: function () { cvTip(); },
