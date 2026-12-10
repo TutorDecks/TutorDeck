@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Planner · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=379">
+<link rel="stylesheet" href="assets/css/app.css?v=380">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   /* make the lesson time the visual anchor of each slot */
@@ -66,7 +66,7 @@
     .slot-group{display:block}
   }
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=379">
+<link rel="stylesheet" href="assets/css/dark.css?v=380">
 </head>
 <body>
 <div id="view">
@@ -113,6 +113,10 @@
         <span class="fhint fprice" id="m-price"></span>
       </div>
       <div class="field">
+        <label for="m-year">Year <span class="opt">Optional</span></label>
+        <input id="m-year" type="text" maxlength="40" placeholder="e.g. Sec 3" data-autofill>
+      </div>
+      <div class="field">
         <label for="m-subject">Subject <span class="opt">Optional</span></label>
         <input id="m-subject" list="dl-subject" type="text" placeholder="e.g. A-Math"><datalist id="dl-subject"></datalist>
       </div>
@@ -120,9 +124,9 @@
         <summary>More details <small>Group lessons</small></summary>
         <div class="more-body">
           <div class="field">
-            <label for="m-level">Subject level <span class="opt">Optional</span></label>
-            <input id="m-level" type="text" list="dl-sublevel" placeholder="e.g. G3" data-autofill><datalist id="dl-sublevel"><option value="G1"><option value="G2"><option value="G3"><option value="HL"><option value="SL"></datalist>
-            <span class="fhint">G1, G2 or G3 for this subject (or HL / SL). Shown next to the subject on invoices.</span>
+            <label for="m-stream">Stream <span class="opt">Optional</span></label>
+            <input id="m-stream" type="text" maxlength="20" placeholder="e.g. G3" data-autofill>
+            <span class="fhint">G1, G2, G3, HL, SL, Core… for this subject. Shown next to the subject on invoices.</span>
           </div>
           <div class="field">
             <label for="m-split">Split between <span class="opt">Optional</span></label>
@@ -143,12 +147,13 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=379"></script>
-<script src="assets/js/supabase.js?v=379"></script>
-<script src="assets/js/menus.js?v=379"></script>
-<script src="assets/js/org-current.js?v=379"></script>
-<script src="assets/js/org-scope.js?v=379"></script>
-<script src="assets/js/app.js?v=379"></script>
-<script src="assets/js/planner.js?v=379"></script>
+<script src="assets/js/config.js?v=380"></script>
+<script src="assets/js/supabase.js?v=380"></script>
+<script src="assets/js/stream-core.js?v=380"></script>
+<script src="assets/js/menus.js?v=380"></script>
+<script src="assets/js/org-current.js?v=380"></script>
+<script src="assets/js/org-scope.js?v=380"></script>
+<script src="assets/js/app.js?v=380"></script>
+<script src="assets/js/planner.js?v=380"></script>
 </body>
 </html>

@@ -42,10 +42,21 @@ test("the form is checked the way the database checks it", () => {
 
 test("the arguments of staff_save_slot", () => {
   assert.deepStrictEqual(SC.saveArgs("c1", null, form({ tutor: "m1", students: ["a", "b"] }), "add"),
-    { p_org: "c1", p_slot: null, p_students: ["a", "b"], p_weekday: 2, p_start: "16:00", p_end: "17:30", p_tutor: "m1", p_subject: "Math", p_rate: 60 });
+    { p_org: "c1", p_slot: null, p_students: ["a", "b"], p_weekday: 2, p_start: "16:00", p_end: "17:30", p_tutor: "m1", p_subject: "Math", p_rate: 60, p_stream: null });
   assert.deepStrictEqual(SC.saveArgs("c1", "sl1", form({ rate: "", subject: "  ", start: "16:00:00" }), "edit"),
-    { p_org: "c1", p_slot: "sl1", p_students: null, p_weekday: 2, p_start: "16:00", p_end: "17:30", p_tutor: null, p_subject: null, p_rate: null });
+    { p_org: "c1", p_slot: "sl1", p_students: null, p_weekday: 2, p_start: "16:00", p_end: "17:30", p_tutor: null, p_subject: null, p_rate: null, p_stream: null });
   assert.strictEqual(SC.saveArgs("c1", null, form({ weekday: "0" }), "add").p_weekday, 0, "Monday stays 0, not null");
+});
+
+test("STD3: the stream goes to staff_save_slot as p_stream: typed = cleaned, emptied box = '' (clear), hidden box = null (keep)", () => {
+  assert.strictEqual(SC.saveArgs("c1", null, form({ stream: " g2 ", streamShown: true }), "add").p_stream, "G2");
+  assert.strictEqual(SC.saveArgs("c1", "sl1", form({ stream: "Core", streamShown: true }), "edit").p_stream, "Core");
+  assert.strictEqual(SC.saveArgs("c1", "sl1", form({ stream: "", streamShown: true }), "edit").p_stream, "", "an emptied box clears the stream");
+  assert.strictEqual(SC.saveArgs("c1", "sl1", form({ stream: "G3", streamShown: false }), "edit").p_stream, null, "a hidden box (streams off) sends nothing, so the slot keeps what it has");
+  assert.ok(SC.validate(form({ stream: "x".repeat(21) }), "add").stream, "21 characters is too long");
+  assert.deepStrictEqual(SC.validate(form({ stream: "x".repeat(20) }), "add"), {});
+  assert.match(SC.errorText({ message: "STREAMS_OFF: this centre doesn't use streams" }), /doesn’t use streams/);
+  assert.match(SC.errorText({ message: "BAD_STREAM: the stream is too long" }), /20 characters/);
 });
 
 test("how a slot reads in the list", () => {

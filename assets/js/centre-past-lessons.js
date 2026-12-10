@@ -36,7 +36,7 @@
   function open(orgId, o, trigger) {
     build(); o = o || {};
     S = { orgId: orgId, student: o.student || null, onDone: o.onDone || null, opts: null, flags: { holiday: false, closed: false }, preview: null, tried: false,
-          f: { mode: "dates", tutor: "", reason: "", start: "16:00", end: "17:00", rate: "", subject: "", dates: [], items: [], attended: true, remarks: "", from: "", to: "" } };
+          f: { mode: "dates", tutor: "", reason: "", start: "16:00", end: "17:00", rate: "", subject: "", stream: "", streamShown: true, dates: [], items: [], attended: true, remarks: "", from: "", to: "" } };
     opener = trigger || opener;
     $("pl-sheet").classList.add("on"); document.body.classList.add("sheet-lock");
     if (S.student) loadStudent(); else checkEnabled();
@@ -105,6 +105,7 @@
     var hint = o.last_rate != null ? 'Leave empty to use S$' + Number(o.last_rate).toFixed(2).replace(/\.00$/, "") + ' (this student’s latest lesson), or the weekly lesson’s price.' : 'Type the price: this student has no earlier lesson to take it from.';
     h += '<div class="row2"><div class="field"><label for="pf-rate">Price per hour (S$) <span class="opt">Optional</span></label><input id="pf-rate" type="number" inputmode="decimal" min="0" max="1000" step="0.01" value="' + esc(f.rate) + '">' + errHtml("rate") + '</div>' +
       '<div class="field"><label for="pf-subject">Subject <span class="opt">Optional</span></label><input id="pf-subject" type="text" maxlength="60" autocomplete="off" value="' + esc(f.subject) + '">' + errHtml("subject") + '</div></div>' +
+      (window.CentreStreamsUI ? window.CentreStreamsUI.fieldHtml("pf") : "") +
       '<p class="pl-hint">' + esc(hint) + '</p>';
     h += '<div class="pl-pre" id="pf-pre" role="status" aria-live="polite"></div><div class="pl-conf" id="pf-conf"></div>';
     h += '<label class="pl-check"><input type="checkbox" id="pf-att"' + (f.attended ? " checked" : "") + '> Mark them attended <span class="opt">(attended lessons are the ones invoiced)</span></label>' +
@@ -114,18 +115,25 @@
       '<div class="pl-acts"><button class="btn btn-primary" type="submit" id="pf-go" disabled>Add lessons</button><button class="btn" type="button" id="pf-cancel">Cancel</button></div>' +
       '<p class="pl-fine">Every lesson added is recorded with your name and this reason.</p></form>';
     body(h); renderPreview(); syncGo();
+    // the Stream chips are the centre's own list; the field stays hidden while the centre has streams off, and then no stream is sent
+    if (window.CentreStreamsUI) { var s0 = S; window.CentreStreamsUI.load(s0.orgId).then(function (offer) {
+      if (S !== s0 || !$("pf-stream-f")) return;
+      s0.f.streamShown = window.CentreStreamsUI.fill("pf", offer, s0.f.stream); if (!s0.f.streamShown) s0.f.stream = "";
+      renderPreview(); syncGo();
+    }); }
   }
   function readForm() {
     var f = S.f, v = function (id) { var e = $(id); return e ? e.value : null; };
     if (v("pf-tutor") != null) f.tutor = v("pf-tutor");
     if (v("pf-start") != null) f.start = v("pf-start"); if (v("pf-end") != null) f.end = v("pf-end");
     if (v("pf-rate") != null) f.rate = v("pf-rate"); if (v("pf-subject") != null) f.subject = v("pf-subject");
+    if (window.CentreStreamsUI && $("pf-stream-f")) { var rs = window.CentreStreamsUI.read("pf"); f.streamShown = rs.shown; if (rs.shown) f.stream = rs.value; }
     if (v("pf-reason") != null) f.reason = v("pf-reason"); if (v("pf-remarks") != null) f.remarks = v("pf-remarks");
     if ($("pf-att")) f.attended = $("pf-att").checked;
     if (v("pf-from") != null) f.from = v("pf-from"); if (v("pf-to") != null) f.to = v("pf-to");
   }
   function showErrors(errs) {
-    ["tutor", "dates", "start", "end", "rate", "subject", "reason"].forEach(function (k) { var el = $("pf-e-" + k); if (!el) return; el.hidden = !errs[k]; el.textContent = errs[k] || ""; });
+    ["tutor", "dates", "start", "end", "rate", "subject", "stream", "reason"].forEach(function (k) { var el = $("pf-e-" + k); if (!el) return; el.hidden = !errs[k]; el.textContent = errs[k] || ""; });
   }
 
   // ---------------------------------------------------------------- the weekly pattern and the preview
@@ -213,7 +221,7 @@
     if (id === "pf-closed") { S.flags.closed = e.target.checked; schedulePreview(0); return; }
     if (id === "pf-att") { $("pf-remarks-wrap").hidden = !e.target.checked; readForm(); syncGo(); return; }
     if (id === "pf-from" || id === "pf-to") { readForm(); S.f.items = []; loadPattern(); return; }
-    var k = { "pf-tutor": "tutor", "pf-start": "start", "pf-end": "end", "pf-rate": "rate", "pf-subject": "subject", "pf-reason": "reason" }[id];
+    var k = { "pf-tutor": "tutor", "pf-start": "start", "pf-end": "end", "pf-rate": "rate", "pf-subject": "subject", "pf-stream": "stream", "pf-reason": "reason" }[id];
     if (k) { var er = $("pf-e-" + k); if (er) er.hidden = true; var g = $("pf-e"); if (g) g.hidden = true; readForm(); if (k === "reason") syncGo(); else schedulePreview(); }
     if (id === "pf-remarks") { readForm(); }
   }

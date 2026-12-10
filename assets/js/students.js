@@ -112,8 +112,11 @@
 
   // ---------- move up a year (solo, manual, opt-in) ----------
   // Preview first; ONE confirm. Only students.level changes (and students.end_date for "Mark finished").
-  // Past lessons/invoices keep the level they carry; recurring_slots are not touched. No database change needed.
-  var muRows=[];
+  // Past lessons/invoices keep the level they carry. A moved student's ACTIVE weekly slots whose level is exactly their old
+  // level text follow to the new level (so future "not logged" blocks and lessons generated from them carry the new year);
+  // slots with any other level (the tutor customised it, e.g. just "G3") are left alone. No database change needed.
+  var muRows=[], muSlots=null;   // muSlots: active slots read when the sheet opens (null = not loaded / couldn't read)
+  function muSlotCount(r){return muSlots?muSlots.filter(function(x){return String(x.student_id)===String(r.id)&&x.level===r.from;}).length:0;}
   function muMovable(r){return r.plan.status==="next";}
   function muDate(){return ($("mu-date").value||"").trim();}
   function muDateOk(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(new Date(d+"T00:00:00"))&&d<=TL.todayISO();}
@@ -129,7 +132,13 @@
       var plan=TDYearLadder.nextYear(s.level);
       return {id:s.id,name:s.name,from:s.level||"",plan:plan,on:plan.status==="next",action:"leave"};
     });
+    muSlots=null;
     renderMoveUp();
+    // Read-only: which active weekly slots would follow (exact level match). Tutor-scoped by row-level security.
+    TL.scope(window.sb.from("recurring_slots").select("id,student_id,level")).eq("active",true).then(function(res){
+      if(!$("mu-modal").classList.contains("on"))return;
+      muSlots=(res&&!res.error&&res.data)?res.data:null; updateMuSummary();
+    },function(){});
   }
   function renderMoveUp(){
     var list=$("mu-list"), movable=muRows.filter(muMovable);
@@ -159,8 +168,9 @@
   function muCounts(){
     var up=muRows.filter(function(r){return muMovable(r)&&r.on;}).length,
         fin=muRows.filter(function(r){return !muMovable(r)&&r.action==="finish";}).length,
-        keep=muRows.length-up-fin;
-    return {up:up,fin:fin,keep:keep};
+        keep=muRows.length-up-fin,
+        slots=muRows.reduce(function(n,r){return n+(muMovable(r)&&r.on?muSlotCount(r):0);},0);
+    return {up:up,fin:fin,keep:keep,slots:slots};
   }
   function updateMuSummary(){
     var c=muCounts(), d=muDate(), go=$("mu-go"), bits=[];
@@ -169,7 +179,7 @@
     go.textContent=bits.length?bits.join(" · ").replace(/^./,function(m){return m.toUpperCase();}):"Nothing to change";
     go.disabled=!bits.length;
     $("mu-sum").innerHTML=muRows.length?('<b>'+c.up+'</b> will move up'+(c.fin?', <b>'+c.fin+'</b> will be marked finished'+(muDateOk(d)?' (last lesson day '+esc(fmtD(d))+')':''):'')+
-      ', <b>'+c.keep+'</b> stay as they are. Weekly lesson slots, past lessons and invoices are not changed.'):'';
+      ', <b>'+c.keep+'</b> stay as they are. '+(!c.up?'':muSlots?(c.slots?'<b>'+c.slots+'</b> weekly slot'+(c.slots===1?'':'s')+' follow to the new year. ':'No weekly slots follow. ')+'Slots with a different level':'Weekly slots at the same level follow once you confirm. Slots with a different level')+(c.up?', past lessons and invoices':'Past lessons and invoices')+' are not changed.'):'';
   }
   async function doMoveUp(){
     var msg=$("mu-msg"), d=muDate(), c=muCounts();
@@ -180,11 +190,18 @@
     var failed=[],done=0;
     for(var i=0;i<muRows.length;i++){
       var r=muRows[i], q=null;
-      if(muMovable(r)&&r.on) q=window.sb.from("students").update({level:r.plan.to}).eq("id",r.id).eq("level",r.from);
+      if(muMovable(r)&&r.on) q=window.sb.from("students").update({level:r.plan.to}).eq("id",r.id).eq("level",r.from).select("id");
       else if(!muMovable(r)&&r.action==="finish") q=window.sb.from("students").update({end_date:d}).eq("id",r.id);
       if(!q)continue;
       var res=await q;
-      if(res.error)failed.push(r.name+" ("+res.error.message+")"); else done++;
+      if(res.error){failed.push(r.name+" ("+res.error.message+")");continue;}
+      if(muMovable(r)&&Array.isArray(res.data)&&!res.data.length){failed.push(r.name+" (level was changed elsewhere, left as it is)");continue;}
+      done++;
+      // Only after the student's own update succeeded: their active slots still at the OLD level text follow. Nothing else is written.
+      if(muMovable(r)&&(!muSlots||muSlotCount(r))){
+        var sr=await window.sb.from("recurring_slots").update({level:r.plan.to}).eq("student_id",r.id).eq("level",r.from).eq("active",true);
+        if(sr.error)failed.push(r.name+" (moved up, but weekly slots not updated: "+sr.error.message+")");
+      }
     }
     $("mu-cancel").disabled=false;
     if(done)TL.store.set("moveup_last",TL.todayISO());
@@ -230,7 +247,7 @@
         '<span class="ro-nm"><a class="slink" href="student?id='+r.id+'">'+esc(r.name)+"</a>"+
         (sub?'<span class="ro-sub">'+sub+'</span>':'')+endLine(r)+'</span></div></td>'+
       '<td data-label="Parent">'+(r.recipient_name?esc(r.recipient_name):'<span class="muted">—</span>')+"</td>"+
-      '<td data-label="Level">'+(r.level?'<span class="ro-lvl">'+esc(r.level)+'</span>':'<span class="muted">—</span>')+"</td>"+
+      '<td data-label="Year">'+(r.level?'<span class="ro-lvl">'+esc(r.level)+'</span>':'<span class="muted">—</span>')+"</td>"+
       '<td data-label="Contact">'+(r.contact?esc(r.contact):'<span class="muted">—</span>')+"</td>"+
       '<td class="acts"><div class="rm"><button class="rmore" type="button" aria-label="Actions for '+esc(r.name)+'" aria-haspopup="true">⋯</button>'+
         '<div class="rm-menu" role="menu">'+acts+'</div></div></td></tr>';
@@ -267,7 +284,7 @@
       if(s.level&&lvl.indexOf(s.level)<0)lvl.push(s.level);
       if(s.recipient_name&&par.indexOf(s.recipient_name)<0)par.push(s.recipient_name);
     });
-    fillOpt("s-level",lvl.sort(),"All levels");
+    fillOpt("s-level",lvl.sort(),"All years");
     fillOpt("s-parent",par.sort(),"All parents");
   }
   function clearStuFilters(){

@@ -11,7 +11,7 @@
 
   function row(l) {
     var c = TC.chip(l, today), t = TC.timeLabel(l.start_time).split(" ");
-    var sub = [l.student_level, l.subject, manyOrgs ? l.org_name : null].filter(Boolean).join(" · ");
+    var sub = [TC.classText(l), manyOrgs ? l.org_name : null].filter(Boolean).join(" · ");
     var pw = PC && PC.lessonPay(payBy[l.lesson_id]);       // (S7b) your own pay for this lesson, only when your centre shows it
     return '<button type="button" class="tt-row" data-id="' + esc(l.lesson_id) + '">' +
       '<span class="tt-time"><b>' + esc(t[0] || "") + '</b><small>' + esc(t[1] || "") + '</small></span>' +
@@ -62,7 +62,7 @@
     $("ts-sub").textContent = TC.dateLabel(l.lesson_date, today) + " · " + TC.timeRange(l);
     var lock = TC.lockReason(l, today), due = TC.remarksDue(l, Date.now()), html = "";
     html += '<div class="tt-facts">' +
-      (l.subject || l.student_level ? '<div><span>Class</span><span>' + esc([l.student_level, l.subject].filter(Boolean).join(" · ")) + '</span></div>' : '') +
+      (TC.classText(l) ? '<div><span>Class</span><span>' + esc(TC.classText(l)) + '</span></div>' : '') +
       (manyOrgs ? '<div><span>Centre</span><span>' + esc(l.org_name) + '</span></div>' : '') +
       (function () { var w = PC && PC.lessonPay(payBy[l.lesson_id]); return w ? '<div><span>Your pay</span><span>' + (w.pending ? 'Pending' : esc(w.text) + ' <small style="color:var(--muted)">estimate</small>') + '</span></div>' : ''; })() +
       TEC.contactRow(l, esc) +

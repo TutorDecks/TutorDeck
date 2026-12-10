@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Calendar · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=379">
+<link rel="stylesheet" href="assets/css/app.css?v=380">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .cal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -362,7 +362,7 @@
       margin-left:0;font-size:13.5px;font-weight:700}
   }
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=379">
+<link rel="stylesheet" href="assets/css/dark.css?v=380">
 </head>
 <body>
 <div id="view">
@@ -423,12 +423,13 @@
         <div class="field"><label for="ca-end">End</label><input id="ca-end" data-req type="time"></div>
       </div>
       <div class="field"><label for="ca-rate">Rate per hour (S$)</label><input id="ca-rate" data-req type="number" min="0" step="0.5" placeholder="e.g. 50"></div>
+      <div class="field"><label for="ca-year">Year <span class="opt">Optional</span></label><input id="ca-year" type="text" maxlength="40" placeholder="e.g. Sec 3" data-autofill></div>
       <div class="field"><label for="ca-subject">Subject <span class="opt">Optional</span></label><input id="ca-subject" list="ca-dl-subject" type="text" placeholder="e.g. A-Math"><datalist id="ca-dl-subject"></datalist></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px"><input type="checkbox" id="ca-paid"> Already paid</label>
       <details class="more-fields">
         <summary>More details <small>Group lessons</small></summary>
         <div class="more-body">
-          <div class="field"><label for="ca-level">Subject level <span class="opt">Optional</span></label><input id="ca-level" type="text" placeholder="e.g. G3" data-autofill></div>
+          <div class="field"><label for="ca-stream">Stream <span class="opt">Optional</span></label><input id="ca-stream" type="text" maxlength="20" placeholder="e.g. G3" data-autofill></div>
           <div class="field"><label for="ca-split">Split between <span class="opt">Optional</span></label><input id="ca-split" type="number" min="1" step="1" value="1">
             <span class="fhint">For group lessons: the fee is shared by this many students. Leave at 1 for one-to-one.</span></div>
         </div>
@@ -444,14 +445,15 @@
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="assets/js/config.js?v=379"></script>
-<script src="assets/js/supabase.js?v=379"></script>
-<script src="assets/js/menus.js?v=379"></script>
-<script src="assets/js/org-current.js?v=379"></script>
-<script src="assets/js/org-scope.js?v=379"></script>
-<script src="assets/js/app.js?v=379"></script>
-<script src="assets/js/gcal-core.js?v=379"></script>
-<script src="assets/js/tutor-calendar-core.js?v=379"></script>
-<script src="assets/js/calendar.js?v=379"></script>
+<script src="assets/js/config.js?v=380"></script>
+<script src="assets/js/supabase.js?v=380"></script>
+<script src="assets/js/stream-core.js?v=380"></script>
+<script src="assets/js/menus.js?v=380"></script>
+<script src="assets/js/org-current.js?v=380"></script>
+<script src="assets/js/org-scope.js?v=380"></script>
+<script src="assets/js/app.js?v=380"></script>
+<script src="assets/js/gcal-core.js?v=380"></script>
+<script src="assets/js/tutor-calendar-core.js?v=380"></script>
+<script src="assets/js/calendar.js?v=380"></script>
 </body>
 </html>

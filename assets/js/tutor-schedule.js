@@ -83,8 +83,8 @@
   // ---- Calendar view: a week grid (days across, time down); on a phone one day at a time under a Mon-Sun strip. Same chips, same sheet, no money. ----
   function evHtml(b, top, h, narrow) {
     var l = b.l, c = TCAL.chip(l), key = c ? c.key : "upcoming", st = TCAL.state(l), t0 = TCAL.hhmm(b.startMin);
-    var warn = clashes(l), label = TC.timeRange(l) + ", " + l.student_name + (l.subject ? ", " + l.subject : "") + (c ? ", " + c.text : "") + (manyOrgs ? ", " + l.org_name : "") + (warn ? ", " + TCAL.PERSONAL_CLASH : "");
-    var w = 100 / b.lanes, sub = [l.student_level, l.subject].filter(Boolean).join(" · ");
+    var warn = clashes(l), label = TC.timeRange(l) + ", " + l.student_name + (TC.classText({ subject: l.subject, stream: l.stream }) ? ", " + TC.classText({ subject: l.subject, stream: l.stream }) : "") + (c ? ", " + c.text : "") + (manyOrgs ? ", " + l.org_name : "") + (warn ? ", " + TCAL.PERSONAL_CLASH : "");
+    var w = 100 / b.lanes, sub = TC.classText(l);
     return '<button type="button" class="sc-ev k-' + key + (h < 52 ? " tight" : "") + (narrow ? " narrow" : "") + (warn ? " clash" : "") + '" data-id="' + esc(l.lesson_id) + '" aria-label="' + esc(label) + '" ' +
       'style="top:' + top + 'px;height:' + Math.max(h - 2, 16) + 'px;left:calc(' + (b.lane * w) + '% + 1px);width:calc(' + w + '% - 2px)">' +
       '<span class="e-n"><span class="e-t">' + esc(TC.timeLabel(t0 + ":00").replace(" ", "")) + '</span> ' + esc(l.student_name) + (warn ? '<span class="e-w" title="' + esc(TCAL.PERSONAL_CLASH) + '"> \u26a0</span>' : '') + '</span>' +
@@ -184,7 +184,7 @@
       var t = TC.timeLabel(s.start_time).split(" ");
       var inner = '<span class="sc-wd">' + esc(TC.weekdayName(s.weekday).slice(0, 3)) + '</span>' +
         '<span class="tt-time"><b>' + esc(t[0] || "") + '</b><small>' + esc(t[1] || "") + '</small></span>' +
-        '<span class="tt-main"><span class="tt-name">' + esc(names) + '</span><span class="tt-sub">' + esc([TC.timeRange(s), s.subject, s.is_group ? "Group class" : null, manyOrgs ? s.org_name : null, TEC.slotRange(s, today)].filter(Boolean).join(" · ")) + '</span></span>' +
+        '<span class="tt-main"><span class="tt-name">' + esc(names) + '</span><span class="tt-sub">' + esc([TC.timeRange(s), TC.streamSubject(s), s.is_group ? "Group class" : null, manyOrgs ? s.org_name : null, TEC.slotRange(s, today)].filter(Boolean).join(" · ")) + '</span></span>' +
         (s.pending_request ? '<span class="tt-chip warn">Waiting for approval</span>' : s.awaiting_centre ? '<span class="tt-chip muted">To confirm</span>' : '');
       return s.can_change ? '<button type="button" class="sc-tap" data-slot="' + esc(s.slot_id) + '">' + inner + chev() + '</button>' : '<div class="sc-row">' + inner + '</div>';
     }).join("") + '</div>';
@@ -212,7 +212,7 @@
                  '<button type="button" class="tt-opt" data-do="link-student">' + (P ? "Ask to set " : "Set ") + esc(l.student_name) + '\'s usual link</button>' : '');
     var why = !acts && !wait && o.can_edit && l.change_block ? TC.blockText(l.change_block, o) : "";
     $("ts-body").innerHTML = '<div class="tt-facts">' +
-      (l.student_level || l.subject ? '<div><span>Class</span><span>' + esc([l.student_level, l.subject].filter(Boolean).join(" · ")) + '</span></div>' : '') +
+      (TC.classText(l) ? '<div><span>Class</span><span>' + esc(TC.classText(l)) + '</span></div>' : '') +
       '<div><span>Length</span><span>' + esc(l.minutes) + ' minutes</span></div>' +
       (manyOrgs ? '<div><span>Centre</span><span>' + esc(l.org_name) + '</span></div>' : '') +
       TEC.contactRow(l, esc) +
@@ -511,6 +511,7 @@
     var t = TC.timeRange(slot);
     sheetOpen(slot.students.map(function (x) { return x.name; }).join(", "), TC.weekdayName(slot.weekday) + " · " + t,
       '<div class="tt-facts"><div><span>Every</span><span>' + esc(TC.weekdayName(slot.weekday)) + '</span></div><div><span>Time</span><span>' + esc(t) + '</span></div>' +
+      (slot.stream ? '<div><span>Stream</span><span>' + esc(slot.stream) + '</span></div>' : '') +
       (slot.subject ? '<div><span>Subject</span><span>' + esc(slot.subject) + '</span></div>' : '') +
       (TEC.slotRange(slot, today) ? '<div><span>Dates</span><span>' + esc(TEC.slotRange(slot, today)) + '</span></div>' : '') +
       (slot.awaiting_centre ? '<div><span>To confirm</span><span>' + esc(TC.AWAITING_NOTE) + '</span></div>' : '') +

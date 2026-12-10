@@ -366,7 +366,13 @@
         help: "Whoever ends a tutor's membership sees this. A shorter notice is still possible, but they must type why." },
       { path: "tutors.leave_requires_pay_settled", keywords: ["tutor leaves", "final pay", "owed pay", "unpaid", "leaving", "end membership"], label: "Ending a tutor's membership while their pay is not settled", type: "select", options: [
         o("warn", "Warn me, then let me go ahead"), o("block", "Don't allow it until their pay is settled")],
-        help: "Nothing is ever paid or deleted automatically either way. Their past lessons and pay history stay at the centre." }
+        help: "Nothing is ever paid or deleted automatically either way. Their past lessons and pay history stay at the centre." },
+      // STD3 (Year · Stream · Subject for centres, db/migration_std3_centre.sql): which stream chips this centre offers on its weekly-slot and past-lesson forms. Read as of today.
+      { path: "classes.stream_mode", keywords: ["stream", "g1", "g2", "g3", "express", "normal academic", "ib", "sl", "hl", "class level", "year stream subject"], label: "Streams on classes (G1, G2, G3, HL, Core …)", type: "select", options: [
+        o("standard", "Offer the standard list: G1 G2 G3 SL HL H1 H2 H3 Core Extended Foundation Standard"), o("own", "Offer my own list"), o("off", "Don't use streams: forms and labels show only Year and Subject")],
+        help: "A stream is optional on every slot and lesson. It is shown between the Year and the Subject (for example Sec 2 · G2 · Maths) and printed on invoice lines. Turning it off hides the field; lessons that already have a stream keep it." },
+      { path: "classes.own_streams", keywords: ["own list", "custom streams", "stream names"], parent: ["classes.stream_mode"], label: "My own stream list (separate with commas, up to 30, each up to 20 characters)", type: "text", show: function (s) { return !!s.classes && s.classes.stream_mode === "own"; },
+        help: "For example: Core, Extended, Foundation. Staff pick from these; they can also type a stream that isn't on the list." }
     ]},
     { id: "tutor_pay", n: 8, title: "Tutor pay", fields: [
       { path: "tutor_pay.mode", keywords: ["salary", "wages", "payroll", "commission", "pay run", "payslip", "report"], label: "Tutor pay", type: "select", options: [o("off", "Off"), o("report", "Lessons-taught report only"), o("full", "Full pay calculation")] },
@@ -436,6 +442,7 @@
         min_notice_hours: 24, max_changes_per_month: 0, request_expiry_days: 14, notify_family: "list_for_admin", attendance_by: "tutor", attendance_window_days: 14, backfill_allowed_days: 31, cancellations_marked_by: "admin", compensation_entered_by: "admin", trials_flagged_by: "admin", remarks: { required: false, deadline_hours: 24, visibility: "admin_only" },
         missed_remarks_reminders: true, replacement_tutors: true, auto_assign_tutors: true, tutors_see_parent_contact: false },
       tutor_edit: { change_notice_days: 7, stop_notice_days: 14, inside_notice: "request" },
+      classes: { stream_mode: "standard", own_streams: "" },
             tutors: { may_contact_parents: "off", leave_min_notice_days: 0, leave_requires_pay_settled: "warn" },
       tutor_pay: { mode: "report", payable_when: "parent_paid", rate_model: "per_hour", percent_base: "billed_after_discounts", part_payments: "after_full", cancelled_lessons: "pay_if_charged", group_count: "attended", adjustments: true,
         cycle: { cutoff_day: 31, pay_day: 7 }, payout_method: "manual_list", tutors_see_own_pay: "per_lesson_and_total" },
@@ -529,6 +536,13 @@
     var bd = s.lessons.backfill_allowed_days; if (bd != null && !(Number.isSafeInteger(bd) && bd >= 0 && bd <= 366)) e.push("Days staff may add past lessons must be 0–366 (0 = off).");
     var ln = s.tutors && s.tutors.leave_min_notice_days; if (ln != null && !(Number.isSafeInteger(ln) && ln >= 0 && ln <= 365)) e.push("Notice for a tutor leaving must be 0–365 days.");
     var lp = s.tutors && s.tutors.leave_requires_pay_settled; if (lp != null && lp !== "warn" && lp !== "block") e.push("Choose what happens when a tutor leaves with pay unsettled.");
+    var cl = s.classes;                                                               // STD3 (db: org_validate_settings in migration_std3_centre.sql)
+    if (cl) {
+      if (cl.stream_mode != null && ["off", "standard", "own"].indexOf(cl.stream_mode) < 0) e.push("Choose how streams are offered: standard list, my own list, or off.");
+      if (cl.own_streams != null && typeof cl.own_streams !== "string") e.push("Your own stream list must be text, separated by commas.");
+      else if (cl.own_streams) { var ow = cl.own_streams.split(","), okOw = ow.map(function (x) { return x.replace(/\s+/g, " ").trim(); }); if (okOw.some(function (x) { return !x || x.length > 20; }) || okOw.length > 30) e.push("Your own stream list: up to 30 names, each 1–20 characters, separated by commas."); }
+      if (cl.stream_mode === "own" && !(typeof cl.own_streams === "string" && cl.own_streams.split(",").some(function (x) { return x.trim(); }))) e.push("Type at least one stream for your own list, or pick the standard list.");
+    }
     var aw = s.lessons.attendance_window_days; if (aw != null && !(Number.isSafeInteger(aw) && aw >= 1 && aw <= 60)) e.push("Attendance window must be 1–60 days.");
     var gd = s.invoicing.generate.day; if (!(gd >= 1 && gd <= 28)) e.push("Invoice day must be 1–28 (so it exists in every month).");
     var cd = s.tutor_pay.cycle; if (!(cd.cutoff_day >= 1 && cd.cutoff_day <= 31) || !(cd.pay_day >= 1 && cd.pay_day <= 31)) e.push("Pay days must be 1–31.");

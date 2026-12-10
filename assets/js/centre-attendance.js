@@ -98,8 +98,7 @@
     $("ca-sm").textContent = [CA.dayLabel(r.lesson_date, today), CA.timeRange(r)].join(" · ");
     html += '<div class="ca-h">Lesson</div><div class="ca-facts">' +
       '<div><span>Status</span><span>' + esc(c.text) + '' + '</span></div>' +
-      (r.student_level ? '<div><span>Level</span><span>' + esc(r.student_level) + '</span></div>' : '') +
-      (r.subject ? '<div><span>Subject</span><span>' + esc(r.subject) + '</span></div>' : '') +
+      CentreStreams.factRows(r).map(function (x) { return '<div><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join("") +
       '<div><span>Tutor</span><span>' + (r.tutor_name ? esc(r.tutor_name) : 'No tutor yet') + '</span></div>' +
       (r.attendance != null ? '<div><span>Marked</span><span>' + esc(CA.markedLine(r).replace(/^Marked\s*/, "") || "Yes") + '</span></div>' : '') +
       (r.remarks ? '<div><span>Remarks</span><span>' + esc(r.remarks) + '</span></div>' : '') + '</div>';

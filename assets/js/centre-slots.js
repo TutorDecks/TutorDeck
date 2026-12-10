@@ -12,6 +12,7 @@
 
   var CAL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
   function fmtDay(iso) { return iso ? SC.dateText(iso) : ""; }
+  var CSX = window.CentreStreams, SS = function (r) { return CSX ? CSX.streamSubject(r) : (r.subject || ""); };   // "G2 · Maths": stream and subject, the year is shown with each student
   function say(text, kind, extra) {
     var r = $("sl-result"); if (!text) { r.hidden = true; r.innerHTML = ""; return; }
     r.className = "sl-result" + (kind === "err" ? " err" : ""); r.hidden = false;
@@ -23,7 +24,7 @@
     var tl = SC.tutorLine(r), kind = SC.kindText(r);
     var inner = '<span class="tt-time">' + esc(SC.timeLabel(r.start_time)) + '<span>' + esc(SC.timeLabel(r.end_time)) + '</span></span>' +
       '<span class="tt-main"><span class="tt-name">' + esc(SC.studentsText(r)) + (kind ? '<span class="sl-grp">' + esc(kind) + '</span>' : '') + '</span>' +
-      '<span class="tt-sub' + (tl.warn ? ' none' : '') + '">' + esc(tl.text) + (r.subject ? ' · ' + esc(r.subject) : '') + '</span></span>' +
+      '<span class="tt-sub' + (tl.warn ? ' none' : '') + '">' + esc(tl.text) + (SS(r) ? ' · ' + esc(SS(r)) : '') + '</span></span>' +
       (canEdit && r.rate != null ? '<span class="tt-chips"><span class="sl-rate">' + esc(SC.rateText(r.rate)) + '</span></span>' : '');
     if (!canEdit) return '<div class="tt-row sl-row static' + (r.no_tutor ? ' notutor' : '') + '">' + inner + '</div>';
     return '<button type="button" class="tt-row sl-row' + (r.no_tutor ? ' notutor' : '') + '" data-key="' + esc(r.key) + '">' + inner + CAL.replace('<svg ', '<svg class="tt-chev" ') + '</button>';
@@ -173,7 +174,7 @@
   }
   function openForm(mode, row, trigger) {
     form = { mode: mode, row: row || null, students: [], weekday: row ? String(row.weekday) : "", start: row ? SC.hm(row.start_time) : "16:00", end: row ? SC.hm(row.end_time) : "17:00",
-             tutor: row && row.tutor_id && !row.no_tutor ? row.tutor_id : "", subject: row ? (row.subject || "") : "", rate: row && row.rate != null ? String(row.rate) : "" };
+             tutor: row && row.tutor_id && !row.no_tutor ? row.tutor_id : "", subject: row ? (row.subject || "") : "", stream: row ? (row.stream || "") : "", streamShown: false, rate: row && row.rate != null ? String(row.rate) : "" };
     $("sl-st").textContent = mode === "add" ? "Add weekly slot" : "Change weekly slot";
     $("sl-sm").textContent = mode === "add" ? "Repeats every week" : SC.studentsText(row, 4);
     var h = '<form class="sl-form" id="sf" novalidate>';
@@ -190,6 +191,7 @@
       '<div class="field"><label for="sf-end">Ends</label><input id="sf-end" type="time" value="' + esc(form.end) + '"><div class="sl-err" id="sf-e-end" role="alert" hidden></div></div></div>' +
       '<div class="field"><label for="sf-tutor">Tutor</label><select id="sf-tutor">' + tutorOptions(form.tutor) + '</select></div>' +
       '<div class="field"><label for="sf-subject">Subject <span class="opt">Optional</span></label><input id="sf-subject" type="text" maxlength="60" autocomplete="off" value="' + esc(form.subject) + '"><div class="sl-err" id="sf-e-subject" role="alert" hidden></div></div>' +
+      (window.CentreStreamsUI ? window.CentreStreamsUI.fieldHtml("sf") : "") +
       '<div class="field"><label for="sf-rate">Rate per hour (S$)</label><input id="sf-rate" type="number" inputmode="decimal" min="0" max="1000" step="0.01" value="' + esc(form.rate) + '"><div class="sl-err" id="sf-e-rate" role="alert" hidden></div></div>' +
       '<div class="sl-err" id="sf-e" role="alert" hidden></div>' +
       '<div class="sl-acts"><button class="btn btn-primary" type="submit" id="sf-save">' + (mode === "add" ? 'Add weekly slot' : 'Save changes') + '</button>' +
@@ -200,13 +202,16 @@
     $("sl-sb").innerHTML = h;
     if (mode === "add") { $("sf-chosen").innerHTML = ""; pick(""); }
     openSheet(trigger);
+    // the Stream chips are the centre's own list (a centre setting); the field stays hidden while the centre has streams off
+    if (window.CentreStreamsUI) { var f0 = form; window.CentreStreamsUI.load(orgId).then(function (offer) { if (form === f0 && $("sf-stream-f")) window.CentreStreamsUI.fill("sf", offer, f0.stream); }); }
   }
   function readForm() {
     form.weekday = $("sf-day").value; form.start = $("sf-start").value; form.end = $("sf-end").value; form.tutor = $("sf-tutor").value;
     form.subject = $("sf-subject").value; form.rate = $("sf-rate").value;
+    if (window.CentreStreamsUI) { var rs = window.CentreStreamsUI.read("sf"); form.streamShown = rs.shown; if (rs.shown) form.stream = rs.value; }
   }
   function showErrors(errs) {
-    ["students", "weekday", "start", "end", "subject", "rate"].forEach(function (k) {
+    ["students", "weekday", "start", "end", "subject", "stream", "rate"].forEach(function (k) {
       var el = $("sf-e-" + k); if (!el) return; el.hidden = !errs[k]; el.textContent = errs[k] || "";
     });
   }

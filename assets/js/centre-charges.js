@@ -88,7 +88,7 @@
     $("cg-sm").textContent = CG.whenLine(r, today());
     $("cg-facts").innerHTML = '<div><span>Marked</span><span>' + esc(CG.markLabel(r.attendance)) + (r.marked_by_name ? ' by ' + esc(r.marked_by_name) : '') + '</span></div>' +
       (r.tutor_name ? '<div><span>Tutor</span><span>' + esc(r.tutor_name) + '</span></div>' : '') +
-      (r.subject ? '<div><span>Subject</span><span>' + esc(r.subject) + '</span></div>' : '') +
+      CentreStreams.factRows(r).map(function (x) { return '<div><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join("") +
       '<div><span>Lesson price</span><span>' + esc(CG.fmt(r.price_cents)) + '</span></div>' +
       (r.remarks ? '<div><span>Remarks</span><span>' + esc(r.remarks) + '</span></div>' : '');
     $("cg-rule").textContent = sug == null ? "Nothing is suggested for this lesson. Enter the charge, or 0 if the family isn’t charged."

@@ -3,9 +3,9 @@
 // tests/centre-slots-core.test.js. The database decides everything that matters (db/migration_staff_slots.sql); this file only saves a round trip
 // (the same checks, so a typing mistake is caught before the call) and words the answers in plain language.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-attendance-core.js"));
-  else root.CentreSlotsCore = factory(root.CentreAttendanceCore);
-})(typeof self !== "undefined" ? self : this, function (CA) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./centre-attendance-core.js"), require("./centre-streams-core.js"));
+  else root.CentreSlotsCore = factory(root.CentreAttendanceCore, root.CentreStreams);
+})(typeof self !== "undefined" ? self : this, function (CA, CS) {
   "use strict";
   var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];   // weekday 0 = Monday, like the Planner
   var DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -34,6 +34,7 @@
     if (r === "") { if (mode === "add") e.rate = "Type the rate per hour."; }
     else if (!/^\d{1,4}(\.\d{1,2})?$/.test(r) || Number(r) > MAX_RATE) e.rate = "The rate per hour must be between 0 and " + MAX_RATE + ".";
     if (String(form.subject || "").trim().length > 60) e.subject = "The subject is too long (60 characters at most).";
+    var se = CS ? CS.streamError(form.stream) : ""; if (se) e.stream = se;
     return e;
   }
   // → the arguments of staff_save_slot (edit: p_students is null, an empty rate means "keep")
@@ -41,7 +42,9 @@
     var r = String(form.rate == null ? "" : form.rate).trim();
     return { p_org: orgId, p_slot: mode === "edit" ? slotId : null, p_students: mode === "edit" ? null : (form.students || []).slice(),
              p_weekday: Number(form.weekday), p_start: hm(form.start), p_end: hm(form.end), p_tutor: form.tutor || null,
-             p_subject: String(form.subject || "").trim() || null, p_rate: r === "" ? null : Number(r) };
+             p_subject: String(form.subject || "").trim() || null, p_rate: r === "" ? null : Number(r),
+             // the stream box: "" clears it, text sets it; a hidden box (the centre has streams off) sends nothing, so the slot keeps what it has
+             p_stream: form.streamShown ? (CS ? CS.streamArg(form.stream) : null) || "" : null };
   }
 
   // ---- the list ----
@@ -212,6 +215,8 @@
       [/BAD_STUDENTS: a class/, "A class has at most 30 students."],
       [/BAD_STUDENTS/, "To change who is in a slot, stop it and add a new one."],
       [/BAD_TUTORS/, "A student has at most 20 assigned tutors."],
+      [/STREAMS_OFF/, "This centre doesn’t use streams (Centre settings, Lessons). Leave the stream empty."],
+      [/BAD_STREAM/, "The stream is too long (20 characters at most)."],
       [/BAD_SLOT: pick/, "Pick a day of the week."],
       [/BAD_SLOT/, "The subject is too long (60 characters at most)."],
       [/BAD_LINK/, "The link must start with https:// and have no spaces."],

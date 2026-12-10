@@ -7,7 +7,7 @@
 //     owner:     this tutor's TutorDeck user id (stamped on every event as tlOwner)
 //     cal:       Google calendar id ("primary" or an id)
 //     today:     "YYYY-MM-DD" in Singapore time
-//     names:     { student_id: name },  locs: { student_id: location }
+//     names:     { student_id: name },  locs: { student_id: location },  levels: { student_id: year } (optional)
 //     google:    async (method, path, body) → JSON | null; throws err.code=401 when the Google pass expired
 //     lessons:   async (firstISO, lastISO) → this tutor's lessons in that date range (all statuses)
 //     ownLessonIds: async ([ids]) → the subset that are this tutor's lessons
@@ -15,9 +15,9 @@
 //     progress:  optional (label) → void, called as each month starts
 //   }
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.TDGcalCore = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./stream-core.js"));
+  else root.TDGcalCore = factory(root.TDStream);
+})(typeof self !== "undefined" ? self : this, function (TDS) {
   "use strict";
   var GTZ = "Asia/Singapore";
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -26,8 +26,12 @@
 
   function gEvent(l, ctx) {
     var sym = (l.postponed ? "↻" : "") + (l.one_off ? "✦" : "");     // ↻ postponed, ✦ one-off — same keys as the app
-    var summary = (sym ? sym + " " : "") + [ctx.names[l.student_id] || "Lesson", l.subject].filter(Boolean).join(" · ");
-    var d = []; if (l.level) d.push("Level: " + l.level); if (l.amount != null) d.push("Amount: S$" + l.amount);
+    // Year · Stream · Subject: the title carries the subject with its stream ("Maths G2"); the description lists Year and
+    // Stream on their own lines. Old rows that hold "G2" in level/subject read the same as migrated ones (stream-core.js).
+    var p = TDS.classParts(l, { level: ctx.levels && ctx.levels[l.student_id] });
+    var subj = p.subject + (p.stream && !p.multi ? " " + p.stream : "");
+    var summary = (sym ? sym + " " : "") + [ctx.names[l.student_id] || "Lesson", subj].filter(Boolean).join(" · ");
+    var d = []; if (p.year) d.push("Year: " + p.year); if (p.stream) d.push("Stream: " + p.stream); if (l.amount != null) d.push("Amount: S$" + l.amount);
     d.push(l.status === "scheduled" ? "Scheduled" : (l.paid ? "Paid" : (Number(l.amount) > 0 ? "Unpaid" : "No charge")));
     if (l.postponed) d.push("Postponed (↻)"); if (l.one_off) d.push("One-off (✦)");
     var e = { summary: summary, description: d.join("\n"),

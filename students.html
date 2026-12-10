@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Students · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=379">
+<link rel="stylesheet" href="assets/css/app.css?v=380">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   a.slink{color:var(--navy);font-weight:700;text-decoration:none}
@@ -66,7 +66,7 @@
     #s-table tbody tr td::before,#disc-card .tbl tbody tr td::before{display:none}
     #s-table td[data-label="Name"],#disc-card .tbl td[data-label="Name"]{grid-column:1;grid-row:1}
     #s-table td.acts,#disc-card .tbl td.acts{grid-column:2;grid-row:1/3;width:auto}
-    #s-table td[data-label="Level"],#disc-card .tbl td[data-label="Level"]{display:none}
+    #s-table td[data-label="Year"],#disc-card .tbl td[data-label="Year"]{display:none}
     #s-table td[data-label="Contact"],#disc-card .tbl td[data-label="Contact"]{display:none}
     #s-table td[data-label="Parent"],#disc-card .tbl td[data-label="Parent"]{display:none}
     .ro-sub{display:block!important}
@@ -106,7 +106,7 @@
   }
   .ro-sub{display:none;font-size:12.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=379">
+<link rel="stylesheet" href="assets/css/dark.css?v=380">
 </head>
 <body>
 <div id="view">
@@ -123,7 +123,7 @@
   <div class="filters ro-filters">
     <input id="s-search" type="search" placeholder="Search name, parent or contact…">
     <button class="btn" id="ro-ftoggle" type="button" aria-expanded="false">Filter</button>
-    <select id="s-level" aria-label="Filter by level"><option value="">All levels</option></select>
+    <select id="s-level" aria-label="Filter by year"><option value="">All years</option></select>
     <select id="s-parent" aria-label="Filter by parent"><option value="">All parents</option></select>
     <select id="s-status" hidden>
       <option value="">Active &amp; discontinued</option>
@@ -140,7 +140,7 @@
     <div id="s-sk" style="padding:14px 6px"><div class="sk-rows" aria-hidden="true"><div class="sk-row"><span class="sk sk-time"></span><span class="sk-lines"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div><div class="sk-row"><span class="sk sk-time"></span><span class="sk-lines"><span class="sk sk-l1 w2"></span><span class="sk sk-l2"></span></span></div><div class="sk-row"><span class="sk sk-time"></span><span class="sk-lines"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div></div></div>
     <div class="tscroll"><table class="tbl" id="s-table" style="display:none">
       <thead><tr>
-        <th>Name</th><th>Parent</th><th>Level</th><th>Contact</th><th><span class="sr">Actions</span></th>
+        <th>Name</th><th>Parent</th><th>Year</th><th>Contact</th><th><span class="sr">Actions</span></th>
       </tr></thead>
       <tbody id="s-body"></tbody>
     </table></div>
@@ -151,7 +151,7 @@
   </div>
   <div class="card" id="disc-card" style="display:none">
     <div class="tscroll"><table class="tbl">
-      <thead><tr><th>Name</th><th>Parent</th><th>Level</th><th>Contact</th><th><span class="sr">Actions</span></th></tr></thead>
+      <thead><tr><th>Name</th><th>Parent</th><th>Year</th><th>Contact</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody id="disc-body"></tbody>
     </table></div>
   </div>
@@ -165,9 +165,9 @@
         <input id="m-name" data-req type="text" placeholder="e.g. Qin Heng">
       </div>
       <div class="field">
-        <label for="m-level">Level <span class="opt">Optional</span></label>
+        <label for="m-level">Year <span class="opt">Optional</span></label>
         <input id="m-level" type="text" placeholder="e.g. Sec 3">
-        <span class="fhint">Just the year. G1, G2 or G3 is set per subject, on their weekly lesson.</span>
+        <span class="fhint">Just the year, like Sec 3. The stream (G1, G2, G3…) is set per subject, on their weekly lesson.</span>
       </div>
       <div class="field">
         <label for="m-contact">WhatsApp number <span class="opt">Optional</span></label>
@@ -214,7 +214,7 @@
   <div class="modal-backdrop td-form" id="mu-modal">
     <div class="modal card wide">
       <h2>Move up a year</h2>
-      <p class="mu-lead">Raises each student’s level by one year. Nothing changes until you press the button at the bottom. Lessons and invoices you’ve already made keep the level they have.</p>
+      <p class="mu-lead">Raises each student’s level by one year. Nothing changes until you press the button at the bottom. Lessons and invoices you’ve already made keep the level they have. Weekly slots still at the student’s old level follow to the new one, so new lessons carry the new year.</p>
       <div class="field">
         <label for="mu-date">Date <span class="opt">Today or earlier</span></label>
         <input id="mu-date" type="date">
@@ -252,13 +252,14 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=379"></script>
-<script src="assets/js/supabase.js?v=379"></script>
-<script src="assets/js/menus.js?v=379"></script>
-<script src="assets/js/org-current.js?v=379"></script>
-<script src="assets/js/org-scope.js?v=379"></script>
-<script src="assets/js/app.js?v=379"></script>
-<script src="assets/js/year-ladder.js?v=379"></script>
-<script src="assets/js/students.js?v=379"></script>
+<script src="assets/js/config.js?v=380"></script>
+<script src="assets/js/supabase.js?v=380"></script>
+<script src="assets/js/stream-core.js?v=380"></script>
+<script src="assets/js/menus.js?v=380"></script>
+<script src="assets/js/org-current.js?v=380"></script>
+<script src="assets/js/org-scope.js?v=380"></script>
+<script src="assets/js/app.js?v=380"></script>
+<script src="assets/js/year-ladder.js?v=380"></script>
+<script src="assets/js/students.js?v=380"></script>
 </body>
 </html>
