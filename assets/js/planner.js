@@ -10,8 +10,7 @@
   function studentOf(id){for(var i=0;i<allStudents.length;i++)if(String(allStudents[i].id)===String(id))return allStudents[i];return null;}
   // Planner tile line, as HTML: Subject, a stream pill, the year in grey (the student's year when the slot holds none).
   function slotSub(s){
-    var p=TL.classParts(s,studentOf(s.student_id));
-    return [p.subject?esc(p.subject):"",p.stream?'<span class="cls-pill">'+esc(p.stream)+'</span>':"",p.year?'<span class="cls-yr">'+esc(p.year)+'</span>':""].filter(Boolean).join(" ");
+    return TL.streams.classHtml(s,studentOf(s.student_id),{plain:true,phone:!!(window.matchMedia&&window.matchMedia("(max-width:820px)").matches)});
   }
   function nameOf(id){for(var i=0;i<allStudents.length;i++)if(allStudents[i].id===id)return allStudents[i].name;return "—";}
   // Household key = normalised phone (matches ledger.js/calendar.js): same number → same household.
@@ -156,12 +155,12 @@
   }
 
   async function load(){
-    var st=await window.sb.from("students").select("id,name,active,contact,end_date,level").order("name");
+    var st=await TL.scope(window.sb.from("students").select("id,name,active,contact,end_date,level")).order("name");
     if(!st.error){
       allStudents=st.data||[];students=allStudents.filter(function(s){return s.active!==false && !TL.isEnded(s.end_date);});studentOptions();
       hhById={};allStudents.forEach(function(s){hhById[s.id]=hhKey(s.contact);});
     }
-    var res=await TL.sg.run(function(on){ return window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":"")).eq("active",true); });
+    var res=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); });
     if(res.error){$("p-total").textContent="Couldn't load schedule: "+res.error.message;return;}
     allSlots=res.data||[];
     // Only show slots for active students — a discontinued student (or one whose scheduled
@@ -201,7 +200,7 @@
     // The stream goes in its own column; until db/migration_year_stream.sql is run it is folded into `level` (see TL.sg in app.js)
     var res=await TL.sg.run(function(on){ var p=TL.sg.payload(payload,on,had); return editingId
       ? window.sb.from("recurring_slots").update(p).eq("id",editingId)
-      : window.sb.from("recurring_slots").insert(p); });
+      : window.sb.from("recurring_slots").insert(TL.orgFields(p)); });
     $("m-save").disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     var wasNew=!editingId;

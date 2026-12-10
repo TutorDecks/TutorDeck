@@ -30,7 +30,10 @@
   // Year · Stream · Subject of a lesson row (stream-core.js; old rows that hold "G2" in the text read the same).
   function studentOf(id){ for(var i=0;i<students.length;i++) if(String(students[i].id)===String(id)) return students[i]; return null; }
   // Records table "Subject" cell: the subject name, with the year in grey after it (the stream has its own column).
-  function recSubject(l){ var p=lp(l); if(!p.subject&&!p.year) return '<span class="muted">—</span>'; return (p.subject?esc(p.subject):'<span class="muted">—</span>')+(p.year?' <span class="cls-yr">'+esc(p.year)+'</span>':''); }
+  // Records table: Subject column = the name(s) + the year once in grey; Stream column = the pill(s), same order, same style for one or several subjects.
+  function recSubject(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true}); return h||'<span class="muted">—</span>'; }
+  function recStream(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{streamOnly:true}); return h||'<span class="muted">—</span>'; }
+  function rowSub(l){ return TL.streams.classHtml(l,{level:levelById[l.student_id]},{noYear:true,plain:true}); }   // unpaid list: subject + its own pill
   function lp(l){ return TL.classParts(l,{level:levelById[l.student_id]}); }
   // A new lesson from a weekly slot: copies subject, stream and level (the year; the student's year if the slot has none).
   function lessonFromSlot(s,di){
@@ -39,7 +42,7 @@
       rate:s.rate,split:s.split||1,amount:splitAmt(s.rate,hm(s.start_time),hm(s.end_time),s.split),status:statusFor(di,hm(s.end_time)),paid:false};
   }
   // Insert lesson rows. The stream goes in its own column; while the database lacks it, it is folded into `level` and retried once (TL.sg).
-  function insertLessons(rows){ return TL.sg.run(function(on){ return window.sb.from("lessons").insert(rows.map(function(r){return TL.sg.payload(r,on,false);})); }); }
+  function insertLessons(rows){ return TL.sg.run(function(on){ return window.sb.from("lessons").insert(TL.orgFields(rows.map(function(r){return TL.sg.payload(r,on,false);}))); }); }
   // A lesson is "done" only once its end time has passed — so a lesson later TODAY stays
   // "scheduled" (date-only comparison wrongly marked every today lesson done). endHM = "HH:MM".
   function statusFor(dateISO,endHM){return new Date(dateISO+"T"+(endHM||"23:59")+":00").getTime()>Date.now()?"scheduled":"done";}
@@ -83,7 +86,7 @@
     var start=new Date(fromISO+"T00:00:00"),end=new Date(toISO+"T00:00:00");
     if(Math.round((end-start)/86400000)+1>366){msg.textContent="Range too large \u2014 keep it within a year.";msg.className="msg err";return;}
     var b=$("cr-save");b.disabled=true;
-    var ex=await window.sb.from("lessons").select("student_id,lesson_date,start_time").gte("lesson_date",fromISO).lte("lesson_date",toISO);
+    var ex=await TL.scope(window.sb.from("lessons").select("student_id,lesson_date,start_time")).gte("lesson_date",fromISO).lte("lesson_date",toISO);
     var seen={};(ex.data||[]).forEach(function(l){seen[l.student_id+"|"+l.lesson_date+"|"+hm(l.start_time)]=1;});
     var rows=[];
     for(var d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
@@ -121,7 +124,7 @@
   async function loadSentMap(){
     sentByLesson={}; sentKnown=false;
     try{
-      var r=await window.sb.from("invoices").select("data,sent_at").not("sent_at","is",null);
+      var r=await TL.scope(window.sb.from("invoices").select("data,sent_at")).not("sent_at","is",null);
       if(r.error) return;
       sentKnown=true;
       (r.data||[]).forEach(function(v){ var ids=(v.data&&v.data.lesson_ids)||[]; ids.forEach(function(id){
@@ -171,8 +174,8 @@
       var age=ageTag(daysSince(rows[0].lesson_date));
       var inner=rows.map(function(l){var d=daysSince(l.lesson_date);
         var label=l.status==="cancelled"
-          ?'<span class="muted">Cancellation fee'+(l.subject?" · "+esc(l.subject):"")+'</span>'
-          :(l.subject?esc(l.subject):'<span class="muted">lesson</span>');
+          ?'<span class="muted">Cancellation fee'+(rowSub(l)?" · ":"")+'</span>'+rowSub(l)
+          :(rowSub(l)||'<span class="muted">lesson</span>');
         return '<div class="lrow"><input type="checkbox" class="lchk" data-lsel="'+l.id+'"'+(selectedLessons[l.id]?" checked":"")+'><span class="lwhen">'+prettyDate(l.lesson_date)+(d>=14?' <span class="agedot" title="'+d+' days unpaid">•</span>':"")+"</span><span>"+label+'</span><span class="lamt">'+TL.sgd(l.amount)+'</span><button class="mark lite" data-pay="'+l.id+'">Mark paid</button></div>';}).join("");
       var selBtn=selIds.length?'<button class="mark lite" data-invsel="'+id+'::'+selIds.join(",")+'">Invoice '+selIds.length+' selected</button><button class="mark" data-paysel="'+selIds.join(",")+'">Mark '+selIds.length+' selected paid</button>':"";
       return '<div class="card group collapsed"><div class="group-head" data-grp="'+id+'"><span class="gsel"><input type="checkbox" data-sel="'+id+'" title="Select all lessons for this student"><span class="gname"><a class="snl" href="student?id='+id+'">'+esc(nameById[id]||"—")+'</a></span>'+age+'<span class="grp-caret" aria-hidden="true">›</span></span><span class="right"><span class="gsum">'+TL.sgd(sum)+'</span><button class="mark lite" data-remind="'+id+'">Remind</button><button class="mark lite'+(sentKnown&&!sentFor(rows)?' need':'')+'" data-inv="'+id+'">'+(!sentKnown?'Invoice':(sentFor(rows)?'Resend invoice':'Send invoice'))+'</button>'+selBtn+'<button class="mark" data-payall="'+lessonIds.join(",")+'">Mark all paid</button></span></div>'+inner+'</div>';
@@ -460,7 +463,7 @@
       var cancelBtn=l.status==="cancelled"
         ? '<button class="tact" data-restore="'+l.id+'">Restore</button>'
         : '<button class="tact warn" data-cancel="'+l.id+'">Cancel</button>';
-      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+(lp(l).stream?'<span class="cls-pill">'+esc(lp(l).stream)+'</span>':'<span class="muted">—</span>')+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
+      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+recStream(l)+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-edit="'+l.id+'">Edit</button>'+cancelBtn+'<button class="tact del" data-delete="'+l.id+'">Delete</button></td></tr>';
     }).join("")
       // every row is newer than today (or filters hid it) — today belongs at the bottom
@@ -497,7 +500,7 @@
     $("rd-sub").textContent=recDate(l.lesson_date)+(time?" · "+time:"");
     var amt=$("rd-amt"); amt.textContent=TL.sgd(l.amount);
     amt.className="owe-total"+(l.paid?" paid":((canc||sched||!(l.amount>0))?" plain":""));
-    var lpp=lp(l), items=[["Year",lpp.year?esc(lpp.year):"—"],["Stream",lpp.stream?esc(lpp.stream):"—"],["Subject",lpp.subject?esc(lpp.subject):"—"]];
+    var lpp=lp(l), items=[["Year",lpp.year?esc(lpp.year):"—"],["Stream",recStream(l)],["Subject",TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true,noYear:true,plain:true})||"—"]];
     if(canc)items.push(["Compensation",TL.sgd(l.amount)]);
     items.push(["Status",tag]);
     if(l.charge_note && !(Number(l.amount)>0)) items.push(["Why no charge",esc(l.charge_note)]);
@@ -685,12 +688,12 @@
       student:billTo,lessons:sorted,total:total,combined:!single,paid:true,
       payTo:profile.paynow_id?PayNow.normalize(profile.paynow_type,profile.paynow_id):(hasBank(profile)?bankObj(profile).name:"")};
     var html=invoiceHTML(data,"");   // paid receipt — no QR needed
-    var ins=await window.sb.from("invoices").insert({
+    var ins=await window.sb.from("invoices").insert(TL.orgFields({
       tutor_id:userId,student_id:single?stuIds[0]:null,invoice_no:invoiceNo,
       issued_date:pd,total:total,status:"paid",paid_date:pd,
       data:{html:html,title:"Invoice_"+slug+"_"+pd,
         students:single?null:stuIds,name:billTo,lesson_ids:rows.map(function(l){return l.id;})}
-    }).select("id").single();
+    })).select("id").single();
     if(!ins.error) noteInvNo(invoiceNo);
     return ins.error?null:(ins.data&&ins.data.id);
   }
@@ -703,7 +706,7 @@
   // attachment). With opts.create, freshly-paid lessons that no invoice covers get a paid receipt.
   async function reconcileInvoicesForLessons(ids, paidDate, opts){
     opts=opts||{};
-    var q=await window.sb.from("invoices").select("id,data,status");
+    var q=await TL.scope(window.sb.from("invoices").select("id,data,status"));
     if(q.error)return null;
     var matches=(q.data||[]).filter(function(v){
       var lids=(v.data&&v.data.lesson_ids)||[];
@@ -712,7 +715,7 @@
     var firstId=matches.length?matches[0].id:null;
     for(var i=0;i<matches.length;i++){
       var m=matches[i], lids=m.data.lesson_ids;
-      var chk=await window.sb.from("lessons").select("id,paid").in("id",lids);
+      var chk=await TL.scope(window.sb.from("lessons").select("id,paid")).in("id",lids);
       var got=chk.data||[];
       var allPaid=got.length>0 && got.every(function(l){return l.paid;});
       if(allPaid && m.status!=="paid")
@@ -746,7 +749,7 @@
   }
   // Does any invoice covering these lessons already have a payment screenshot attached?
   async function existingProofFor(ids){
-    var q=await window.sb.from("invoices").select("proof_path,data");
+    var q=await TL.scope(window.sb.from("invoices").select("proof_path,data"));
     if(q.error)return null;
     var hit=null;
     (q.data||[]).forEach(function(v){
@@ -897,7 +900,7 @@
     var hadStream=editLessonId&&!!((allLessons.find(function(x){return x.id===editLessonId;})||{}).stream);
     var res=await TL.sg.run(function(on){ var f=TL.sg.payload(fields,on,hadStream); return editLessonId
       ? window.sb.from("lessons").update(f).eq("id",editLessonId)   // editing never changes one_off
-      : window.sb.from("lessons").insert(Object.assign({tutor_id:userId,one_off:true},f)); });   // manual add = one-off
+      : window.sb.from("lessons").insert(TL.orgFields(Object.assign({tutor_id:userId,one_off:true},f))); });   // manual add = one-off
     $("m-save").disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     // Ticking/unticking "already paid" here must flow through to any invoice covering this lesson.
@@ -913,7 +916,7 @@
     var last=new Date(y,m+1,0).getDate();
     var mStart=iso(new Date(y,m,1)),mEnd=iso(new Date(y,m,last));
     var mo=["January","February","March","April","May","June","July","August","September","October","November","December"][m];
-    var ex=await window.sb.from("lessons").select("student_id,lesson_date,start_time").gte("lesson_date",mStart).lte("lesson_date",mEnd);
+    var ex=await TL.scope(window.sb.from("lessons").select("student_id,lesson_date,start_time")).gte("lesson_date",mStart).lte("lesson_date",mEnd);
     var seen={};(ex.data||[]).forEach(function(l){seen[l.student_id+"|"+l.lesson_date+"|"+hm(l.start_time)]=1;});
     var rows=[];
     for(var day=1;day<=last;day++){
@@ -935,7 +938,7 @@
     if(!slots.length){TL.alert("No recurring slots to generate from. Add them on the Planner first.");return;}
     var mon=mondayOf(new Date());mon.setDate(mon.getDate()+genWeekOff*7);
     var weekStart=iso(mon),end=new Date(mon);end.setDate(mon.getDate()+6);var weekEnd=iso(end);
-    var ex=await window.sb.from("lessons").select("student_id,lesson_date,start_time").gte("lesson_date",weekStart).lte("lesson_date",weekEnd);
+    var ex=await TL.scope(window.sb.from("lessons").select("student_id,lesson_date,start_time")).gte("lesson_date",weekStart).lte("lesson_date",weekEnd);
     var seen={};(ex.data||[]).forEach(function(l){seen[l.student_id+"|"+l.lesson_date+"|"+hm(l.start_time)]=1;});
     var rows=[];
     slots.forEach(function(s){
@@ -1071,7 +1074,7 @@
   // Read from the saved invoices on load; older date-style numbers (INV-20261022-NAME) are ignored.
   var invMax={};
   async function loadInvSeq(){
-    var r=await window.sb.from("invoices").select("invoice_no"); if(r.error) return;
+    var r=await TL.scope(window.sb.from("invoices").select("invoice_no")); if(r.error) return;
     invMax={}; (r.data||[]).forEach(function(v){ noteInvNo(v.invoice_no); });
   }
   function noteInvNo(no){
@@ -1255,7 +1258,7 @@
   function isReplaced(v){ return !!(v&&v.data&&v.data.replaced_by); }
   async function findSameInvoice(lessons,total){
     var key=lessonKey(lessons.map(function(l){return l.id;}));
-    var q=await window.sb.from("invoices").select("id,invoice_no,issued_date,total,status,sent_at,student_id,data");
+    var q=await TL.scope(window.sb.from("invoices").select("id,invoice_no,issued_date,total,status,sent_at,student_id,data"));
     if(q.error) return null;
     return (q.data||[]).filter(function(v){
       return v.status!=="paid" && !isReplaced(v) && v.data && v.data.html &&
@@ -1269,7 +1272,7 @@
   // Returns null (no overlap), {reopen:invoice}, or {olds, fresh, union, extra}.
   async function findOverlap(lessons, stuIds){
     var mine={}; lessons.forEach(function(l){mine[String(l.id)]=1;});
-    var q=await window.sb.from("invoices").select("id,invoice_no,issued_date,total,status,sent_at,student_id,data");
+    var q=await TL.scope(window.sb.from("invoices").select("id,invoice_no,issued_date,total,status,sent_at,student_id,data"));
     if(q.error) return null;
     var olds=(q.data||[]).filter(function(v){
       var lids=(v.data&&v.data.lesson_ids)||[];
@@ -1322,7 +1325,7 @@
   // "Replaced by …" (kept for reference, left out of every total and of paid/unpaid syncing).
   async function markReplaced(newId,newNo,lessonIds){
     var mine={}; (lessonIds||[]).forEach(function(id){mine[String(id)]=1;});
-    var q=await window.sb.from("invoices").select("id,status,data"); if(q.error) return;
+    var q=await TL.scope(window.sb.from("invoices").select("id,status,data")); if(q.error) return;
     var olds=(q.data||[]).filter(function(v){
       var lids=(v.data&&v.data.lesson_ids)||[];
       return v.id!==newId && v.status!=="paid" && !isReplaced(v) && lids.length && lids.every(function(x){return mine[String(x)];});
@@ -1416,12 +1419,12 @@
   async function saveInvoiceNow(){
     if(!window._invHTML||!window._invMeta)return;
     var m=window._invMeta;
-    var res=await window.sb.from("invoices").insert({
+    var res=await window.sb.from("invoices").insert(TL.orgFields({
       tutor_id:userId,student_id:m.studentId,invoice_no:m.invoiceNo,
       issued_date:m.issuedDate,total:m.total,status:"issued",
       data:{html:window._invHTML,title:window._invTitle||("Invoice_"+m.invoiceNo),
         students:m.students||null,name:m.name||window._invBillTo||null,lesson_ids:m.lessonIds||null}
-    }).select("id").single();
+    })).select("id").single();
     if(!res.error&&res.data){window._invSavedId=res.data.id;noteInvNo(m.invoiceNo);}
     if(res.error){TL.alert("Couldn't save invoice: "+res.error.message);return;}
     window._invSaved=true;   // recorded in the Invoices tab
@@ -1564,17 +1567,17 @@
     if(pr.error) pr=await window.sb.from("profiles").select(PCOLS).eq("id",userId).single();   // older DB without full_name
     profile=pr.error?null:pr.data;
 
-    var st=await window.sb.from("students").select("id,name,active,contact,recipient_name,pay_by_bank,level,end_date").order("name");
+    var st=await TL.scope(window.sb.from("students").select("id,name,active,contact,recipient_name,pay_by_bank,level,end_date")).order("name");
     students=st.data||[];nameById={};contactById={};recipientById={};payByBankById={};levelById={};endById={};householdBy={};students.forEach(function(s){nameById[s.id]=s.name;contactById[s.id]=s.contact;recipientById[s.id]=s.recipient_name;payByBankById[s.id]=!!s.pay_by_bank;levelById[s.id]=s.level||"";endById[s.id]=s.end_date||null;householdBy[s.id]=(function(c){var d=(c||"").replace(/\D/g,"");if(d.length===10&&d.slice(0,2)==="65")d=d.slice(2);return d||null;})(s.contact);});
     studentOptions();
 
-    var sl=await TL.sg.run(function(on){ return window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":"")).eq("active",true); });
+    var sl=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); });
     slots=sl.data||[];
 
     var LCOLS="id,student_id,lesson_date,start_time,end_time,subject,level,rate,split,amount,paid,paid_date,status,postponed,compensation";
-    var ls=await TL.sg.run(function(on){ return window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note"); });
+    var ls=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note")); });
     hasChargeNote=!ls.error;
-    if(ls.error) ls=await TL.sg.run(function(on){ return window.sb.from("lessons").select(LCOLS+(on?",stream":"")); });   // db/migration_lesson_charge_note.sql not run yet
+    if(ls.error) ls=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":""))); });   // db/migration_lesson_charge_note.sql not run yet
     if(ls.error){$("k-pending").textContent="—";$("out-hint").textContent="Couldn't load: "+ls.error.message;return;}
     var lessons=ls.data||[];
     // A cancelled lesson's billable amount is its compensation (0 if none) — everything

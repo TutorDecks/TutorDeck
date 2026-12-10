@@ -34,9 +34,12 @@
     $("m-save").disabled=true;
     var res=editingId
       ? await window.sb.from("students").update(fields).eq("id",editingId)
-      : await window.sb.from("students").insert(Object.assign({tutor_id:userId},fields)).select("id").single();
+      : await window.sb.from("students").insert(TL.orgFields(Object.assign({tutor_id:userId},fields))).select("id").single();
     $("m-save").disabled=false;
-    if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
+    if(res.error){
+      if(await TL.freeLimit(res.error)){msg.textContent="Your free plan covers 5 active students.";msg.className="msg err";return;}
+      msg.textContent=res.error.message;msg.className="msg err";return;
+    }
     var wasNew=!editingId;
     openModal(false);load();
     if(wasNew && TL.guide && TL.guide.on){
@@ -95,7 +98,10 @@
     var fields={active:active};
     if(active && cur && TL.isEnded(cur.end_date)) fields.end_date=null;
     var res=await window.sb.from("students").update(fields).eq("id",id);
-    if(res.error){TL.alert("Couldn't update: "+res.error.message);return;}
+    if(res.error){
+      if(await TL.freeLimit(res.error)) return;      // blocked: nothing changed, and the student's slots stay as they were
+      TL.alert("Couldn't update: "+res.error.message);return;
+    }
     // Keep the weekly schedule in step: discontinuing removes the student's recurring slots from the
     // Planner/Calendar (both filter active slots); reactivating brings them back. Lessons are untouched.
     try{ await window.sb.from("recurring_slots").update({active:active}).eq("student_id",id); }
@@ -129,7 +135,7 @@
     muSlots=null;
     renderMoveUp();
     // Read-only: which active weekly slots would follow (exact level match). Tutor-scoped by row-level security.
-    window.sb.from("recurring_slots").select("id,student_id,level").eq("active",true).then(function(res){
+    TL.scope(window.sb.from("recurring_slots").select("id,student_id,level")).eq("active",true).then(function(res){
       if(!$("mu-modal").classList.contains("on"))return;
       muSlots=(res&&!res.error&&res.data)?res.data:null; updateMuSummary();
     },function(){});
@@ -338,7 +344,7 @@
   window.addEventListener("scroll",function(){ if(Math.abs(window.scrollY-menuY)>24) closeMenus(); },{passive:true});
   window.addEventListener("resize",closeMenus);
   async function load(){
-    var res=await window.sb.from("students").select("id,name,kind,level,contact,location,notes,active,recipient_name,end_date,pay_by_bank").order("name");
+    var res=await TL.scope(window.sb.from("students").select("id,name,kind,level,contact,location,notes,active,recipient_name,end_date,pay_by_bank")).order("name");
     if(res.error){$("s-count").textContent="Couldn't load students: "+res.error.message;return;}
     students=res.data||[];
     fillStuFilters();

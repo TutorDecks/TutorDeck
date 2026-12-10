@@ -13,6 +13,9 @@
   var userId = null, anchor = null, mode = "week";
   var students = [], slots = [], exams = [], nameById = {}, locById = {}, hhById = {}, endById = {}, lvlById = {}, loadedStatic = false;
   var lessonCache = {}, pending = {}, lastBlocks = [], hidden = {};
+  // UX1: a both-role tutor (solo organisation + a centre they teach at) can lay their centre lessons over this calendar, read-only.
+  // The solo calendar itself only ever asks for solo-organisation rows (TL.scope); the centre lessons come from tutor_my_lessons, which has no money column.
+  var TCAL=window.TutorCalendar, centreAvail=false, centreOn=false, centreCache={}, centrePending={};
 
   function pad(n){ return (n<10?"0":"")+n; }
   function iso(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
@@ -20,13 +23,13 @@
   function hhmm2(min){ return pad(Math.floor(min/60))+":"+pad(min%60); }
   // Year · Stream · Subject for a block (stream-core.js decides; old rows that still hold "G2" in level/subject read the same).
   function clsRow(b){ return { subject:b.subject, level:b.level, stream:b.stream }; }
+  function clsHtml(b, o){ return TL.streams.classHtml(clsRow(b), { level:b.stuLevel }, o); }   // subject + its own stream pill(s) + year once
   function clsLabel(b, mode){ return TL.classLabel(clsRow(b), { level:b.stuLevel }, mode); }
   // Tile line, already HTML. Desktop: Subject, a small stream pill, then the year in grey (owner decision D3).
-  // Phone: one short line "S2 · G2 · Maths" (year dropped first when it would not fit; the stream stays).
+  // Phone: the same pieces, with the year short ("S2"); subject + pill pairs wrap between subjects, never inside one.
+  function phoneW(){ return !!(window.matchMedia && window.matchMedia("(max-width:820px)").matches); }
   function tileSub(b){
-    if(window.matchMedia && window.matchMedia("(max-width:820px)").matches){ var t=clsLabel(b,"phone"); return t?esc(t):""; }
-    var p=TL.classParts(clsRow(b),{ level:b.stuLevel });
-    return [p.subject?'<span class="cls-sub">'+esc(p.subject)+'</span>':"", p.stream?'<span class="cls-pill">'+esc(p.stream)+'</span>':"", p.year?'<span class="cls-yr">'+esc(p.year)+'</span>':""].filter(Boolean).join(" ");
+    return clsHtml(b,{ phone:phoneW() });
   }
   // The year a new lesson carries (decision D2: a frozen copy). The slot's own, else the student's year now. Never a stream code.
   function slotYear(b){ return TL.streams.splitLevel(b.level).year||TL.streams.yearOnly(b.stuLevel)||null; }
@@ -34,7 +37,7 @@
   // `level` (old shape) and the insert is retried once — see TL.sg in app.js.
   function insertLessons(payload){
     var list=Array.isArray(payload)?payload:[payload];
-    return TL.sg.run(function(on){ var rows=list.map(function(r){ return TL.sg.payload(r,on,false); }); return window.sb.from("lessons").insert(Array.isArray(payload)?rows:rows[0]); });
+    return TL.sg.run(function(on){ var rows=list.map(function(r){ return TL.sg.payload(r,on,false); }); return window.sb.from("lessons").insert(TL.orgFields(Array.isArray(payload)?rows:rows[0])); });
   }
   function toMin(t){ var p=String(t||"0:0").split(":"); return (+p[0])*60+(+p[1]); }
   function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
@@ -91,11 +94,11 @@
   // ---- data ----
   async function loadStatic(){
     var r=await Promise.all([
-      window.sb.from("students").select("id,name,location,contact,active,level,end_date"),
-      TL.sg.run(function(on){ return window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":"")).eq("active",true); }),
-      window.sb.from("exams").select("id,student_id,exam_date,assessment_type,subject,topics,score,max_score,remarks"),
+      TL.scope(window.sb.from("students").select("id,name,location,contact,active,level,end_date")),
+      TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,student_id,weekday,start_time,end_time,subject,level,rate,split"+(on?",stream":""))).eq("active",true); }),
+      TL.scope(window.sb.from("exams").select("id,student_id,exam_date,assessment_type,subject,topics,score,max_score,remarks")),
       // setup check: has this tutor ever confirmed a lesson? (one tiny query)
-      window.sb.from("lessons").select("id").limit(1)
+      TL.scope(window.sb.from("lessons").select("id")).limit(1)
     ]);
     students=r[0].error?[]:(r[0].data||[]);
     nameById={}; locById={}; hhById={}; endById={}; lvlById={};
@@ -134,8 +137,8 @@
     if(pending[key]) return pending[key];
     var p=key.split("-"), y=+p[0], m=+p[1]-1;
     var first=iso(new Date(y,m,1)), last=iso(new Date(y,m+1,0));
-    pending[key]=TL.sg.run(function(on){ return window.sb.from("lessons")
-      .select("id,slot_id,slot_date,student_id,lesson_date,start_time,end_time,subject,level,amount,rate,split,paid,status,postponed,compensation,one_off"+(on?",stream":""))
+    pending[key]=TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons")
+      .select("id,slot_id,slot_date,student_id,lesson_date,start_time,end_time,subject,level,amount,rate,split,paid,status,postponed,compensation,one_off"+(on?",stream":"")))
       .gte("lesson_date",first).lte("lesson_date",last); })
       .then(function(ls){
         var rows=ls.error?[]:(ls.data||[]);
@@ -145,6 +148,21 @@
         lessonCache[key]=rows; delete pending[key];
       });
     return pending[key];
+  }
+  function fetchCentre(key){
+    if(!centreAvail||key in centreCache) return Promise.resolve();   // UX2: a both-role tutor's centre lessons are loaded even when the overlay is off, so a clash can still be warned about
+    if(centrePending[key]) return centrePending[key];
+    var p=key.split("-"), y=+p[0], m=+p[1]-1, first=iso(new Date(y,m,1)), last=iso(new Date(y,m+1,0));
+    centrePending[key]=Promise.resolve(window.sb.rpc("tutor_my_lessons",{ p_from:first, p_to:last })).then(function(r){
+      centreCache[key]=(r&&!r.error)?(r.data||[]).map(TCAL.overlayBlock):[]; delete centrePending[key];
+    },function(){ centreCache[key]=[]; delete centrePending[key]; });
+    return centrePending[key];
+  }
+  function centreForRange(range, forClash){
+    if(!centreAvail||(!centreOn&&!forClash)) return [];
+    var s=iso(range.start), e=iso(range.end), out=[];
+    monthsIn(range).forEach(function(k){ (centreCache[k]||[]).forEach(function(b){ if(b.dateISO>=s&&b.dateISO<=e) out.push(b); }); });
+    return out;
   }
   function lessonsForRange(range){
     var s=iso(range.start), e=iso(range.end), out=[];
@@ -158,8 +176,8 @@
   async function ensureData(){
     var jobs=[];
     if(!loadedStatic) jobs.push(loadStatic());
-    monthsIn(visibleRange()).forEach(function(k){ jobs.push(fetchMonth(k)); });
-    neighborMonths().forEach(function(k){ jobs.push(fetchMonth(k)); });   // panes either side are real too
+    monthsIn(visibleRange()).forEach(function(k){ jobs.push(fetchMonth(k)); jobs.push(fetchCentre(k)); });
+    neighborMonths().forEach(function(k){ jobs.push(fetchMonth(k)); jobs.push(fetchCentre(k)); });   // panes either side are real too
     await Promise.all(jobs);
     render();
     prefetchAdjacent();
@@ -174,7 +192,7 @@
     });
     return Object.keys(out);
   }
-  function prefetchAdjacent(){ neighborMonths().forEach(function(k){ fetchMonth(k); }); }  // fire-and-forget
+  function prefetchAdjacent(){ neighborMonths().forEach(function(k){ fetchMonth(k); fetchCentre(k); }); }  // fire-and-forget
 
   // ---- blocks: real lessons + projected slot occurrences across a date range ----
   // Every slot occurrence a lesson fulfils, keyed slot_id|slot_date. Because slot_date is
@@ -214,6 +232,10 @@
           studentId:s.student_id, slotId:s.id, rate:s.rate, split:s.split||1, startHM:hhmm(s.start_time), endHM:hhmm(s.end_time) });
       });
     }
+    // UX2: warn when an own lesson overlaps a centre lesson, whether or not the overlay is shown (times and the centre's name only: tutor_my_lessons has no money)
+    var cAll=centreForRange(range,true);
+    if(cAll.length) blocks.forEach(function(b){ if(b.kind!=="centre"&&b.state!=="cancel"){ var cc=TCAL.centreClashesFor(b,cAll); if(cc.length) b.centreClash=cc; } });
+    if(centreOn) centreForRange(range).forEach(function(c){ var b=Object.assign({}, c); b.day=dayIdx(c.dateISO); b.state=c.cancelled?"cancel":"centre"; b.cstate="centre"; b.id=c.id; blocks.push(b); });   // read-only overlay (UX1)
     // Client view hides the Paid/Unpaid switches, so ignore those two filters there (otherwise lessons vanish with no way back).
     var cv=document.body.classList.contains("client-view");
     return all ? blocks : blocks.filter(function(b){ return !hidden[b.state] || (cv && (b.state==="paid"||b.state==="unpaid")); });   // legend toggles (all=true ignores them)
@@ -224,7 +246,7 @@
   // projected ("not logged") block is only a preview of the template — neither is a real
   // booking, so overlapping either is not a clash. The clash appears once you actually log
   // the second lesson (it becomes real).
-  function isReal(b){ return b.state!=="cancel" && b.state!=="proj"; }
+  function isReal(b){ return b.state!=="cancel" && b.state!=="proj" && b.kind!=="centre"; }   // a centre lesson is shown for information only: it never makes a clash
   function laneAssign(day){
     day.sort(function(a,b){ return a.startMin-b.startMin || a.endMin-b.endMin; });
     var i=0;
@@ -261,14 +283,14 @@
 
   // ---- week (time-grid) ----
   function evHTML(b, top, height){
-    var cls=["cal-ev","is-"+b.state];
-    if(b.clash) cls.push("is-clash");
+    var cls=["cal-ev","is-"+b.state]; if(b.kind==="centre") cls.push("is-centre");
+    if(b.clash) cls.push("is-clash"); else if(b.centreClash) cls.push("is-cclash");
     if(height<34) cls.push("tight");
     var w=100/b.lanes, left=b.lane*w;
     var style="top:"+top+"px;height:"+Math.max(height-2,15)+"px;left:calc("+left+"% + 2px);width:calc("+w+"% - 4px)";
-    var sub=tileSub(b);
+    var sub=b.kind==="centre"?TCAL.overlayLabel(b):tileSub(b);
     return '<div class="'+cls.join(" ")+'" style="'+style+'" data-ev="'+esc(String(b.id))+'">'+
-      '<span class="ce-t">'+hhmm2(b.startMin)+(b.clash?'<span class="ce-warn">⚠</span>':'')+'</span>'+
+      '<span class="ce-t">'+hhmm2(b.startMin)+(b.clash?'<span class="ce-warn">⚠</span>':(b.centreClash?'<span class="ce-cwarn" title="'+esc(TCAL.clashWithCentre(b.centreClash))+'">⚠</span>':''))+'</span>'+
       '<span class="ce-n">'+esc(b.name)+(b.adhoc?' ✦':'')+(b.postponed?' ↻':'')+'</span>'+
       (sub?'<span class="ce-s">'+sub+'</span>':'')+
       (b.location?'<span class="ce-loc">◍ '+esc(b.location)+'</span>':'')+'</div>';
@@ -353,8 +375,8 @@
 
   // ---- month (day-cell grid) ----
   function chipHTML(b){
-    var cls="cal-chip is-"+b.state+(b.clash?" is-clash":"");
-    return '<span class="'+cls+'" data-ev="'+esc(String(b.id))+'">'+(b.clash?'⚠ ':'')+hhmm2(b.startMin)+' '+esc(b.name)+'</span>';
+    var cls="cal-chip is-"+b.state+(b.kind==="centre"?" is-centre":"")+(b.clash?" is-clash":(b.centreClash?" is-cclash":""));
+    return '<span class="'+cls+'" data-ev="'+esc(String(b.id))+'"'+(b.centreClash?' title="'+esc(TCAL.clashWithCentre(b.centreClash))+'"':'')+'>'+(b.clash||b.centreClash?'⚠ ':'')+hhmm2(b.startMin)+' '+esc(b.name)+'</span>';
   }
   function renderMonth(range){
     // Spill-over days from the months either side show only logged lessons: their Not logged ones
@@ -407,12 +429,12 @@
       if(ex.length) html+='<div class="ag-ex">'+ex.map(examChipHTML).join("")+'</div>';
       if(!rows.length) html+='<div class="ag-none">No lessons</div>';
       else html+='<div class="ag-list">'+rows.map(function(b){
-        var sub=[clsLabel(b,"auto"),b.location].filter(Boolean).join(" · "), tag=STATE_TAG[b.state]||"";
-        return '<button type="button" class="ag-row is-'+b.state+(b.clash?' is-clash':'')+'" data-ev="'+esc(String(b.id))+'">'+
+        var sub=b.kind==="centre"?esc(TCAL.overlayLabel(b)):[clsHtml(b,{phone:phoneW()}),b.location?esc(b.location):""].filter(Boolean).join(" · "), tag=b.kind==="centre"?(b.tag||""):(STATE_TAG[b.state]||"");
+        return '<button type="button" class="ag-row is-'+b.state+(b.kind==="centre"?' is-centre':'')+(b.clash?' is-clash':(b.centreClash?' is-cclash':''))+'" data-ev="'+esc(String(b.id))+'">'+
           '<span class="ag-t"><b>'+hhmm2(b.startMin)+'</b><small>'+durLabel(b.endMin-b.startMin)+'</small></span>'+
           '<span class="ag-bar"></span>'+
           '<span class="ag-main"><span class="ag-n">'+esc(b.name)+(b.adhoc?' ✦':'')+(b.postponed?' ↻':'')+'</span>'+
-          (sub?'<span class="ag-s">'+esc(sub)+'</span>':'')+'</span>'+
+          (sub?'<span class="ag-s">'+sub+'</span>':'')+(b.centreClash?'<span class="ag-cw">⚠ '+esc(TCAL.clashWithCentre(b.centreClash))+'</span>':'')+'</span>'+
           (b.clash?'<span class="ag-tag clash">Clash</span>':(tag?'<span class="ag-tag">'+tag+'</span>':''))+'</button>';
       }).join("")+'</div>';
       html+='</section>';
@@ -528,8 +550,28 @@
     var revert=(b.postponed && b.slotId && b.slotDate)?'<button class="cp-btn" id="cp-revert">↩ Revert to slot</button>':'';
     return '<div class="cp-btns"><button class="cp-btn" id="cp-postpone">Postpone</button>'+revert+toggle+'<button class="cp-btn danger" id="cp-delete">Delete</button></div>';
   }
+  // A centre lesson (UX1): facts only, no prices and no buttons that change anything. The Schedule page is where it can be marked or moved.
+  function showCentrePopover(node,b){
+    popNode=node;
+    var pop=$("cal-pop"), dt=new Date(b.dateISO+"T00:00:00");
+    var when=DAY[(dt.getDay()+6)%7]+" "+dt.getDate()+" "+MON[dt.getMonth()]+" · "+hhmm2(b.startMin)+"–"+hhmm2(b.endMin);
+    var sub=[b.subject,b.level].filter(Boolean).join(" · ");
+    pop.innerHTML='<span class="cp-x" id="cp-x">×</span><h4>'+esc(b.name)+'</h4>'+
+      '<div class="cp-row">'+esc(when)+'</div>'+
+      (sub?'<div class="cp-row"><b>'+esc(sub)+'</b></div>':'')+
+      '<div class="cp-row">Centre <b>'+esc(b.centre||"Your centre")+'</b></div>'+
+      '<span class="cp-tag" style="background:rgba(100,116,139,.16);color:var(--ink)">Centre lesson</span>'+
+      (b.tag?' <span class="cp-tag" style="background:#F1EFEA;color:var(--muted)">'+esc(b.tag)+'</span>':'')+
+      (b.trial&&b.tag!=="Trial"?' <span class="cp-tag" style="background:#F1EFEA;color:var(--muted)">Trial</span>':'')+
+      '<a class="cp-act" href="tutor-schedule?d='+encodeURIComponent(b.dateISO)+'">Open in your centre schedule →</a>';
+    pop.style.display="block";
+    var pbd=$("cal-pop-bd"); if(pbd) pbd.classList.add("on");
+    positionPopover(node);
+    $("cp-x").addEventListener("click", hidePopover);
+  }
   function showPopover(node){
     var b=findBlock(node.dataset.ev); if(!b) return;
+    if(b.kind==="centre") return showCentrePopover(node,b);
     popNode=node;
     var pop=$("cal-pop");
     var label={paid:["Paid","rgba(15,118,110,.14)","#0B5D57"], unpaid:["Unpaid","rgba(180,67,47,.12)","#8a2f22"],
@@ -538,13 +580,14 @@
     if(b.state==="paid" && b.kind==="lesson" && !(Number(b.amount)>0)) label=["No charge","#F1EFEA","var(--muted)"];
     var dt=new Date(b.dateISO+"T00:00:00");
     var when=DAY[(dt.getDay()+6)%7]+" "+dt.getDate()+" "+MON[dt.getMonth()]+" · "+hhmm2(b.startMin)+"–"+hhmm2(b.endMin);
-    var sub=clsLabel(b,"long"), cv=!!(window.TL&&TL.isClient&&TL.isClient());
+    var sub=clsHtml(b,{}), cv=!!(window.TL&&TL.isClient&&TL.isClient());
     pop.innerHTML='<span class="cp-x" id="cp-x">×</span><h4>'+esc(b.name)+'</h4>'+
       '<div class="cp-row">'+esc(when)+'</div>'+
-      (sub?'<div class="cp-row"><b>'+esc(sub)+'</b></div>':'')+
+      (sub?'<div class="cp-row">'+sub+'</div>':'')+
       (b.location?'<div class="cp-row">◍ <b>'+esc(b.location)+'</b></div>':'')+
       (b.kind==="lesson"&&b.amount!=null&&!cv?'<div class="cp-row">'+(b.state==="cancel"?"Compensation":"Amount")+' <b>'+TL.sgd(b.amount)+'</b></div>':'')+
       (b.clash?'<div class="cp-row" style="color:var(--owed);font-weight:700">⚠ Overlaps another lesson</div>':'')+
+      (b.centreClash?'<div class="cp-row cp-cclash" style="color:var(--warn);font-weight:700">⚠ '+esc(TCAL.clashWithCentre(b.centreClash))+'</div>':'')+
       (cv&&(b.state==="paid"||b.state==="unpaid")?'':'<span class="cp-tag" style="background:'+label[1]+';color:'+label[2]+'">'+label[0]+'</span>')+
       (b.adhoc?' <span class="cp-tag" style="background:rgba(19,35,63,.10);color:var(--navy)">✦ One-off</span>':'')+
       (b.postponed?' <span class="cp-tag" style="background:rgba(180,83,9,.18);color:#92400E">Postponed</span>':'')+
@@ -1138,9 +1181,9 @@
   }
   function gCtx(cal){
     return { owner:userId, cal:cal||gcalTarget(), today:TDGcalCore.sgToday(), names:nameById, locs:locById, levels:lvlById, google:gapi,
-      lessons:async function(a,b){ var r=await TL.sg.run(function(on){ return window.sb.from("lessons").select("id,student_id,lesson_date,start_time,end_time,subject,level,amount,paid,status,postponed,slot_id,one_off"+(on?",stream":"")).eq("tutor_id", userId).gte("lesson_date", a).lte("lesson_date", b); }); return r.error?null:(r.data||[]); },
-      ownLessonIds:async function(ids){ var r=await window.sb.from("lessons").select("id").eq("tutor_id", userId).in("id", ids); return r.error?null:(r.data||[]).map(function(x){ return x.id; }); },
-      lastLessonDate:async function(from){ var r=await window.sb.from("lessons").select("lesson_date").eq("tutor_id", userId).gte("lesson_date", from).order("lesson_date",{ascending:false}).limit(1); return (!r.error && r.data && r.data[0] && r.data[0].lesson_date)||null; },
+      lessons:async function(a,b){ var r=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select("id,student_id,lesson_date,start_time,end_time,subject,level,amount,paid,status,postponed,slot_id,one_off"+(on?",stream":""))).eq("tutor_id", userId).gte("lesson_date", a).lte("lesson_date", b); }); return r.error?null:(r.data||[]); },
+      ownLessonIds:async function(ids){ var r=await TL.scope(window.sb.from("lessons").select("id")).eq("tutor_id", userId).in("id", ids); return r.error?null:(r.data||[]).map(function(x){ return x.id; }); },
+      lastLessonDate:async function(from){ var r=await TL.scope(window.sb.from("lessons").select("lesson_date")).eq("tutor_id", userId).gte("lesson_date", from).order("lesson_date",{ascending:false}).limit(1); return (!r.error && r.data && r.data[0] && r.data[0].lesson_date)||null; },
       progress:function(label){ gStatus("Syncing "+label+"…"); } };
   }
   function listAppEvents(cal, tmin, tmax){ return TDGcalCore.listAppEvents(gCtx(cal), tmin, tmax); }
@@ -1225,7 +1268,7 @@
     });
     var own={};
     for(var a=0;a<ask.length;a+=100){
-      var q=await window.sb.from("lessons").select("id").eq("tutor_id", userId).in("id", ask.slice(a,a+100));
+      var q=await TL.scope(window.sb.from("lessons").select("id")).eq("tutor_id", userId).in("id", ask.slice(a,a+100));
       if(q.error) throw q.error;
       (q.data||[]).forEach(function(r){ own[String(r.id)]=1; });
     }
@@ -1393,6 +1436,21 @@
     });
   }
 
+  // "Also show my centre lessons": only a both-role tutor sees it (TL.roleMode "both", in their solo organisation); remembered per user.
+  function initCentreToggle(){
+    var btn=$("cal-centre"); if(!btn) return;
+    try{ centreAvail=!!(TCAL&&TCAL.overlayAvailable(TL.roleMode(), TL.org())); }catch(e){ centreAvail=false; }
+    if(!centreAvail){ btn.hidden=true; centreOn=false; return; }
+    try{ centreOn=TL.store.get("cal_centre")==="1"; }catch(e){ centreOn=false; }
+    btn.hidden=false; btn.setAttribute("aria-pressed", centreOn?"true":"false");
+    btn.addEventListener("click", function(e){
+      e.stopPropagation(); centreOn=!centreOn;
+      btn.setAttribute("aria-pressed", centreOn?"true":"false");
+      try{ TL.store.set("cal_centre", centreOn?"1":"0"); }catch(e2){}
+      if(centreOn) ensureData(); else render();
+    });
+  }
+
   function init(user){
     if($("ca-subject")&&$("ca-stream"))caPick=TL.subjectPicker($("ca-subject"),$("ca-stream"),$("ca-year"));
     userId=user.id; anchor=new Date();
@@ -1445,6 +1503,7 @@
     if($("ca-save")) $("ca-save").addEventListener("click", saveAdd);
     if($("add-modal")) $("add-modal").addEventListener("click", function(e){ if(e.target===$("add-modal")) closeAdd(); });
     initLegend();
+    initCentreToggle();
     // Clicks inside the popover (buttons, date/time fields) shouldn't bubble to the
     // document listener below, which closes it on any outside click.
     $("cal-pop").addEventListener("click", function(e){ e.stopPropagation(); });

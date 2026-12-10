@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Builds docs/orchestrator/live-apply-pack.sql: EVERY migration the LIVE project lacks, in the exact order tests/sql/run.sh proves,
+as ONE transaction, with a read-only pre-check, hard guards (refuses DEV, refuses an already-migrated database, refuses anything that
+is not the live baseline) and a post-check that rolls everything back if a count is wrong.
+
+    python3 tools/build-live-pack.py            # writes the file
+    python3 tools/build-live-pack.py --check    # exits 1 if the file on disk is out of date
+    python3 tools/build-live-pack.py --list     # prints the ordered list (name, size) for the runbook
+
+LIVE today = db/baseline_2026-11.sql (the pre-organisation schema). The order is READ FROM tests/sql/run.sh (first appearance of each
+migration), so the pack can never drift from what the tests prove. Migrations that are NOT in run.sh (gcal, onboarding, compensation ...)
+are already inside the baseline and are never part of this pack.
+Never edit the output by hand. Never run it on DEV (it refuses: DEV has the @example.test demo logins)."""
+import os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "docs/orchestrator/live-apply-pack.sql")
+UNDO_OUT = os.path.join(ROOT, "docs/orchestrator/live-undo-pack.sql")
+
+# Filled in from the rehearsal (tests/sql/live_rehearsal.sh prints them); the post-check raises if the live result differs.
+EXPECT = {"tables": 0, "functions": 0}      # public tables / functions that did NOT exist on the baseline; 0 = not yet measured (rehearsal sets it)
+EXPECT_FILE = os.path.join(ROOT, "tools/live-pack-expect.json")
+# Migrations the owner may run ALONE on LIVE before the go-live night (STD1, decision D10: additive, tiny, preview first). The pack still carries them (safe to run twice), but when they are
+# already on the database their tables / functions are not "new" for the post-check object counts, so those counts are reduced by what was there before the pack started.
+ALONE_FIRST = ["year_stream"]
+
+
+def order():
+    seen = []
+    for line in open(os.path.join(ROOT, "tests/sql/run.sh")):
+        m = re.match(r"\$P -f db/migration_([a-z0-9_]+)\.sql\b", line)
+        if m and not m.group(1).endswith("_down") and m.group(1) not in seen:
+            seen.append(m.group(1))
+    return seen
+
+
+def read(path):
+    return open(os.path.join(ROOT, path)).read().rstrip("\n") + "\n"
+
+
+def baseline_columns():
+    """(table, column) pairs the baseline defines: the pre-check demands every one of them on the database"""
+    sql = read("db/baseline_2026-11.sql")
+    cols = []
+    for m in re.finditer(r"create table if not exists public\.(\w+) \((.*?)\n\);", sql, re.S):
+        for line in m.group(2).split("\n"):
+            c = re.match(r"\s{2}(\w+)\s+(?:uuid|text|integer|numeric|boolean|date|time|timestamptz|jsonb|bigint|int|smallint)", line)
+            if c and c.group(1) not in ("primary", "constraint", "unique", "check", "foreign"):
+                cols.append((m.group(1), c.group(1)))
+    return cols, sorted(set(t for t, _ in cols))
+
+
+def names(sql):
+    t = set(re.findall(r"create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?([a-z_0-9]+)", sql, re.I))
+    f = set(re.findall(r"create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?([a-z_0-9]+)\s*\(", sql, re.I))
+    return t, f
+
+
+def main():
+    mig = order()
+    assert mig[:3] == ["org_foundation", "billing", "attendance"], "run.sh order changed unexpectedly: %s" % mig[:5]
+    for m in mig:
+        assert os.path.exists(os.path.join(ROOT, "db/migration_%s.sql" % m)), m
+        assert os.path.exists(os.path.join(ROOT, "db/migration_%s_down.sql" % m)), "no undo file for " + m
+    if "--list" in sys.argv:
+        for i, m in enumerate(mig, 1):
+            print(i, m, os.path.getsize(os.path.join(ROOT, "db/migration_%s.sql" % m)))
+        return 0
+    cols, btables = baseline_columns()
+    assert len(btables) >= 8, btables
+    new_t, new_f = [], []
+    for m in mig:
+        t, f = names(read("db/migration_%s.sql" % m))
+        new_t += [x for x in sorted(t) if x not in new_t and x not in btables]
+        new_f += [x for x in sorted(f) if x not in new_f]
+    alone_t, alone_f = [], []
+    for m in ALONE_FIRST:
+        t, f = names(read("db/migration_%s.sql" % m))
+        alone_t += sorted(t); alone_f += sorted(f)
+    exp = {}
+    if os.path.exists(EXPECT_FILE):
+        import json
+        exp = json.load(open(EXPECT_FILE))
+    o = []
+    w = o.append
+    w("""-- =====================================================================================================
+-- TutorDeck — LIVE APPLY PACK (go-live runbook, GOLIVE-1).   PASTE INTO THE SUPABASE SQL EDITOR OF THE **LIVE** PROJECT ONLY, on the night the owner says yes.
+-- It REFUSES to run on DEV (DEV holds the @example.test demo logins), on a database that already has the organisation tables, and on any
+-- database that is not the pre-organisation baseline (db/baseline_2026-11.sql).
+-- GENERATED by tools/build-live-pack.py from tests/sql/run.sh: do not edit by hand; re-run the script (tests/live-pack.test.js fails if it is stale).
+-- =====================================================================================================
+-- WHAT IT DOES: applies these %d migrations, verbatim, in the order tests/sql/run.sh proves, inside ONE transaction (all or nothing):""" % len(mig))
+    for i, m in enumerate(mig, 1):
+        w("--   %2d  db/migration_%s.sql" % (i, m))
+    w("""--
+-- SHAPE OF THE FILE:  (1) PRE-CHECK: read-only SELECTs, they change nothing.  (2) BEGIN.  (3) GUARD: raises (and so changes nothing) unless the database is the
+-- live baseline.  (4) a snapshot of the row counts.  (5) the migrations.  (6) POST-CHECK: raises (so the whole transaction is rolled back, nothing is kept)
+-- if any count is wrong.  (7) COMMIT and a final summary.  If ANY step fails the editor shows the error and NOTHING from this paste is kept.
+-- THE PACK ADDS COLUMNS AND TABLES, MOVES EVERY EXISTING TUTOR INTO AN ORGANISATION OF ONE, AND MARKS EVERY EXISTING SOLO TUTOR 'grandfathered'.
+-- It never deletes a row of student, lesson, invoice, exam or material data (the post-check proves the counts are unchanged).
+-- =====================================================================================================
+
+-- ####################################### (1) PRE-CHECK (read-only) #######################################
+select 'PRE-CHECK' as step, x.item, x.value from (values
+  (1, 'is this the DEV project? (demo @example.test logins; must be 0 on LIVE)', (select count(*) from auth.users where email ilike '%@example.test')::text),
+  (2, 'organisation tables present (must be none on LIVE)', coalesce((select string_agg(c.relname, ', ') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname in ('organisations','memberships','org_settings','org_plans','org_subscriptions','audit_log')), 'none')),
+  (3, 'logins (each becomes one solo organisation)', (select count(*) from auth.users)::text),
+  (4, 'profiles', (select count(*) from public.profiles)::text),
+  (5, 'students', (select count(*) from public.students)::text),
+  (6, 'recurring_slots', (select count(*) from public.recurring_slots)::text),
+  (7, 'lessons', (select count(*) from public.lessons)::text),
+  (8, 'invoices', (select count(*) from public.invoices)::text),
+  (9, 'exams', (select count(*) from public.exams)::text),
+  (10, 'materials', (select count(*) from public.materials)::text),
+  (11, 'logins with no profile row (information; the backfill still gives them an organisation)', (select count(*) from auth.users u where not exists (select 1 from public.profiles p where p.id = u.id))::text),
+  (12, 'students whose tutor has no login (must be 0)', (select count(*) from public.students s where not exists (select 1 from auth.users u where u.id = s.tutor_id))::text),
+  (13, 'trigger on_auth_user_created on auth.users present (must be yes)', case when exists (select 1 from pg_trigger t where t.tgrelid = 'auth.users'::regclass and t.tgname = 'on_auth_user_created' and not t.tgisinternal) then 'yes' else 'NO' end),
+  (14, 'database size', pg_size_pretty(pg_database_size(current_database())))
+) as x(n, item, value) order by x.n;
+
+-- ####################################### (2) BEGIN: everything below is one transaction #######################################
+begin;
+
+-- ####################################### (3) GUARD #######################################
+do $guard$
+declare miss text;
+begin
+  if to_regclass('auth.users') is null then
+    raise exception 'STOP: no auth.users table: this is not a Supabase project.';
+  end if;
+  if exists (select 1 from auth.users where email ilike '%@example.test') then
+    raise exception 'STOP: this is the DEV project (it has the @example.test demo logins). This pack is for LIVE only. Nothing was changed.';
+  end if;
+  if exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname in ('organisations','memberships','org_settings','org_plans','org_subscriptions','audit_log'))
+     or to_regprocedure('public.org_can(uuid,text)') is not null
+     or exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lessons' and column_name = 'org_id') then
+    raise exception 'STOP: this database already has the organisation tables or functions (it is already migrated, or part-migrated). Never run this pack twice. Nothing was changed.';
+  end if;
+  select string_agg(v.t || '.' || v.c, ', ') into miss from (values @@COLS@@) v(t, c)
+   where not exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c);
+  if miss is not null then
+    raise exception 'STOP: this is not the live baseline: missing columns: %. Nothing was changed.', miss;
+  end if;
+  if not exists (select 1 from pg_trigger t where t.tgrelid = 'auth.users'::regclass and t.tgname = 'on_auth_user_created' and not t.tgisinternal) then
+    raise exception 'STOP: the sign-up trigger on_auth_user_created is missing on auth.users; new sign-ups would get no organisation. Nothing was changed.';
+  end if;
+  if exists (select 1 from public.students s where not exists (select 1 from auth.users u where u.id = s.tutor_id)) then
+    raise exception 'STOP: some students belong to a tutor with no login. Look at pre-check row 12. Nothing was changed.';
+  end if;
+end $guard$;
+
+-- snapshot of the row counts before anything changes (temporary: gone at the end of the transaction)
+create temp table golive_before on commit drop as
+select 'students' as t, count(*) as n from public.students union all select 'recurring_slots', count(*) from public.recurring_slots
+union all select 'lessons', count(*) from public.lessons union all select 'invoices', count(*) from public.invoices
+union all select 'exams', count(*) from public.exams union all select 'materials', count(*) from public.materials
+union all select 'profiles', count(*) from public.profiles union all select 'logins', count(*) from auth.users;
+create temp table golive_tables_before on commit drop as select c.relname::text as name from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';
+create temp table golive_funcs_before on commit drop as select p.oid::regprocedure::text as sig from pg_proc p where p.pronamespace = 'public'::regnamespace;
+""".replace("@@COLS@@", ", ".join("('%s','%s')" % tc for tc in cols)))
+    for i, m in enumerate(mig, 1):
+        sz = os.path.getsize(os.path.join(ROOT, "db/migration_%s.sql" % m))
+        w("""
+-- #####################################################################################################
+-- ### (5) MIGRATION %d of %d — db/migration_%s.sql  (%d KB)   undo: db/migration_%s_down.sql
+-- ### (if an error appears, search this file for the nearest "### (5) MIGRATION" line above the error: that is the one that failed)
+-- #####################################################################################################
+""" % (i, len(mig), m, (sz + 1023) // 1024, m))
+        w(read("db/migration_%s.sql" % m))
+    ex_t = exp.get("tables", 0); ex_f = exp.get("functions", 0)
+    w("""
+-- ####################################### (6) POST-CHECK: raises, and so rolls everything back, if something is off #######################################
+do $post$
+declare bad text; nt int; nf int; solo int; logins int; et int; ef int;
+begin
+  -- no business row lost or added
+  select string_agg(b.t || ' ' || b.n || ' -> ' || a.n, '; ') into bad from golive_before b join (
+    select 'students' t, count(*) n from public.students union all select 'recurring_slots', count(*) from public.recurring_slots
+    union all select 'lessons', count(*) from public.lessons union all select 'invoices', count(*) from public.invoices
+    union all select 'exams', count(*) from public.exams union all select 'materials', count(*) from public.materials
+    union all select 'profiles', count(*) from public.profiles union all select 'logins', count(*) from auth.users) a on a.t = b.t
+  where a.n <> b.n;
+  if bad is not null then raise exception 'POST-CHECK FAILED: row counts changed: %. Rolled back.', bad; end if;
+  -- every row sits in an organisation
+  select string_agg(t || ' ' || n, '; ') into bad from (
+    select 'students' t, count(*) n from public.students where org_id is null union all select 'recurring_slots', count(*) from public.recurring_slots where org_id is null
+    union all select 'lessons', count(*) from public.lessons where org_id is null union all select 'invoices', count(*) from public.invoices where org_id is null
+    union all select 'exams', count(*) from public.exams where org_id is null union all select 'materials', count(*) from public.materials where org_id is null) z where n > 0;
+  if bad is not null then raise exception 'POST-CHECK FAILED: rows without an organisation: %. Rolled back.', bad; end if;
+  -- one solo organisation per login, one owner membership each, one grandfathered subscription each, one settings row each, no centre
+  select count(*) into logins from auth.users;
+  select count(*) into solo from public.organisations where kind = 'solo';
+  if solo <> logins or (select count(*) from public.organisations) <> logins then raise exception 'POST-CHECK FAILED: logins % but solo organisations % (all organisations %). Rolled back.', logins, solo, (select count(*) from public.organisations); end if;
+  if (select count(*) from public.memberships where role = 'owner' and status = 'active') <> logins or (select count(*) from public.memberships) <> logins then raise exception 'POST-CHECK FAILED: owner memberships do not match the logins. Rolled back.'; end if;
+  if (select count(*) from public.org_subscriptions where grandfathered) <> logins or (select count(*) from public.org_subscriptions) <> logins then raise exception 'POST-CHECK FAILED: grandfathered subscriptions do not match the logins. Rolled back.'; end if;
+  if (select count(*) from public.org_settings) <> logins or (select count(*) from public.org_plans) <> logins then raise exception 'POST-CHECK FAILED: settings / plans rows do not match the logins. Rolled back.'; end if;
+  -- every student has a household (the backfill)
+  if exists (select 1 from public.students where household_id is null) then raise exception 'POST-CHECK FAILED: students without a household. Rolled back.'; end if;
+  -- every new table has row-level security on
+  select string_agg(c.relname, ', ') into bad from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity
+     and c.relname not in (select name from golive_tables_before);
+  if bad is not null then raise exception 'POST-CHECK FAILED: new tables with row-level security OFF: %. Rolled back.', bad; end if;
+  -- the old tables keep row-level security
+  select string_agg(c.relname, ', ') into bad from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity and c.relname in (select name from golive_tables_before);
+  if bad is not null then raise exception 'POST-CHECK FAILED: old tables lost row-level security: %. Rolled back.', bad; end if;
+  -- object counts
+  select count(*) into nt from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname not in (select name from golive_tables_before);
+  select count(*) into nf from pg_proc p where p.pronamespace = 'public'::regnamespace and p.oid::regprocedure::text not in (select sig from golive_funcs_before);
+  -- (a migration the owner already ran alone before tonight, @@ALONE@@, is not new tonight: its objects are taken off the expected counts)
+  et := @T@ - (select count(*) from golive_tables_before where name in (@@ALONET@@));
+  ef := @F@ - (select count(*) from golive_funcs_before where @@ALONEF@@);
+  if @T@ > 0 and nt <> et then raise exception 'POST-CHECK FAILED: expected % new tables, found %. Rolled back.', et, nt; end if;
+  if @F@ > 0 and nf <> ef then raise exception 'POST-CHECK FAILED: expected % new functions, found %. Rolled back.', ef, nf; end if;
+  -- the tables the migrations create are all there
+  select string_agg(v.n, ', ') into bad from (values @@TABLES@@) v(n) where to_regclass('public.' || v.n) is null;
+  if bad is not null then raise exception 'POST-CHECK FAILED: missing tables: %. Rolled back.', bad; end if;
+  select string_agg(v.n, ', ') into bad from (values @@FUNCS@@) v(n) where not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = v.n);
+  if bad is not null then raise exception 'POST-CHECK FAILED: missing functions: %. Rolled back.', bad; end if;
+  -- the anonymous role must not be able to run the organisation helpers (function_lockdown)
+  if has_function_privilege('anon', 'public.org_can(uuid,text)', 'execute') then raise exception 'POST-CHECK FAILED: anon can run org_can. Rolled back.'; end if;
+end $post$;
+
+-- ####################################### (7) COMMIT #######################################
+commit;
+
+-- Final summary (the result you see in the editor).
+select 'POST-CHECK' as step, x.item, x.value from (values
+  (1, 'migrations applied', '@@N@@'),
+  (2, 'organisations (solo)', (select count(*) from public.organisations where kind = 'solo')::text),
+  (3, 'grandfathered solo tutors', (select count(*) from public.org_subscriptions where grandfathered)::text),
+  (4, 'students / lessons / invoices', (select count(*) from public.students)::text || ' / ' || (select count(*) from public.lessons)::text || ' / ' || (select count(*) from public.invoices)::text),
+  (5, 'public tables', (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r')::text),
+  (6, 'public functions', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace)::text),
+  (7, 'policies', (select count(*) from pg_policies where schemaname = 'public')::text),
+  (8, 'result', 'DONE: live is migrated. Now follow the runbook, section C (after the migration night).')
+) as x(n, item, value) order by x.n;
+""".replace("@T@", str(ex_t)).replace("@F@", str(ex_f)).replace("@@TABLES@@", ", ".join("('%s')" % x for x in new_t))
+      .replace("@@FUNCS@@", ", ".join("('%s')" % x for x in new_f)).replace("@@N@@", str(len(mig)))
+      .replace("@@ALONET@@", ", ".join("'%s'" % x for x in alone_t) or "''").replace("@@ALONE@@", ", ".join(ALONE_FIRST))
+      .replace("@@ALONEF@@", " or ".join("sig like '%s(%%' or sig like 'public.%s(%%'" % (x, x) for x in alone_f) or "false"))
+    return "".join(o)
+
+
+def undo_text():
+    """the same migrations' undo files, in REVERSE order, in one transaction, with guards (never DEV, never when a centre exists)"""
+    mig = order()
+    _, btables = baseline_columns()
+    o = []
+    w = o.append
+    w("""-- =====================================================================================================
+-- TutorDeck — LIVE UNDO PACK (go-live runbook, GOLIVE-1).   For the LIVE project only, ONLY when the runbook's rollback decision tree says so.
+-- Puts the database back to the pre-organisation baseline by running the %d undo files in REVERSE order, in ONE transaction (all or nothing).
+-- Every student, lesson, slot, invoice, exam and material row stays (the post-check proves the counts are unchanged); everything the migrations added goes:
+-- organisations, memberships, settings, plans, the audit log, households, subscriptions, and every row created in them since the migration night.
+-- It REFUSES if a centre exists or a Stripe customer is recorded (undoing would destroy real centre / billing data: use the backup instead), and on DEV.
+-- GENERATED by tools/build-live-pack.py: do not edit by hand.
+-- =====================================================================================================
+begin;
+do $guard$
+begin
+  if exists (select 1 from auth.users where email ilike '%%@example.test') then raise exception 'STOP: this is the DEV project. Nothing was changed.'; end if;
+  if to_regclass('public.organisations') is null then raise exception 'STOP: no organisation tables here: nothing to undo. Nothing was changed.'; end if;
+  if exists (select 1 from public.organisations where kind <> 'solo') then raise exception 'STOP: a centre exists. Undoing would delete its data: restore from the backup instead (runbook, section D). Nothing was changed.'; end if;
+  if exists (select 1 from public.org_subscriptions where stripe_customer_id is not null or stripe_subscription_id is not null) then raise exception 'STOP: a Stripe customer or subscription is recorded. Undoing would lose it: see the runbook, section D. Nothing was changed.'; end if;
+end $guard$;
+create temp table golive_undo_before on commit drop as
+select 'students' as t, count(*) as n from public.students union all select 'recurring_slots', count(*) from public.recurring_slots
+union all select 'lessons', count(*) from public.lessons union all select 'invoices', count(*) from public.invoices
+union all select 'exams', count(*) from public.exams union all select 'materials', count(*) from public.materials union all select 'profiles', count(*) from public.profiles;
+""" % len(mig))
+    for i, m in enumerate(reversed(mig), 1):
+        w("\n-- ### UNDO %d of %d — db/migration_%s_down.sql\n" % (i, len(mig), m))
+        w(read("db/migration_%s_down.sql" % m))
+    w("""
+do $post$
+declare bad text;
+begin
+  select string_agg(b.t || ' ' || b.n || ' -> ' || a.n, '; ') into bad from golive_undo_before b join (
+    select 'students' t, count(*) n from public.students union all select 'recurring_slots', count(*) from public.recurring_slots
+    union all select 'lessons', count(*) from public.lessons union all select 'invoices', count(*) from public.invoices
+    union all select 'exams', count(*) from public.exams union all select 'materials', count(*) from public.materials union all select 'profiles', count(*) from public.profiles) a on a.t = b.t where a.n <> b.n;
+  if bad is not null then raise exception 'UNDO POST-CHECK FAILED: row counts changed: %%. Rolled back.', bad; end if;
+  select string_agg(c.relname, ', ') into bad from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname not in (@@BASE@@);
+  if bad is not null then raise exception 'UNDO POST-CHECK FAILED: tables still there: %%. Rolled back.', bad; end if;
+  if to_regclass('public.organisations') is not null or exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lessons' and column_name = 'org_id') then raise exception 'UNDO POST-CHECK FAILED: organisation objects remain. Rolled back.'; end if;
+end $post$;
+commit;
+select 'UNDO DONE' as step, 'the database is back to the pre-organisation baseline; ' || (select count(*) from public.students) || ' students, ' || (select count(*) from public.lessons) || ' lessons kept' as value;
+""".replace("%%", "%").replace("@@BASE@@", ", ".join("'%s'" % t for t in btables)))
+    return "".join(o)
+
+
+if __name__ == "__main__":
+    if "--list" in sys.argv:
+        sys.exit(main() or 0)
+    text = main(); utext = undo_text()
+    if "--check" in sys.argv:
+        bad = [f for f, t in ((OUT, text), (UNDO_OUT, utext)) if not os.path.exists(f) or open(f).read() != t]
+        if bad:
+            print("out of date: %s: run python3 tools/build-live-pack.py" % ", ".join(os.path.basename(b) for b in bad))
+            sys.exit(1)
+        print("live pack and undo pack are up to date")
+    else:
+        open(OUT, "w").write(text); open(UNDO_OUT, "w").write(utext)
+        print("wrote", OUT, len(text), "bytes;", UNDO_OUT, len(utext), "bytes")

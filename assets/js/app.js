@@ -7,42 +7,42 @@ window.TL = (function () {
   var isOwner = false;
   // Navigation is grouped by job. Each group is one tab (bottom bar on phones, sidebar on
   // desktop); its pages show as sub-tabs under the page title.
-  var ICONS = {
-    home:     '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    schedule: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
-    students: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-    money:    '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-    more:     '<circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/><circle cx="5" cy="12" r="1.4"/>',
-    settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
-    materials:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
-    signout:  '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
-  };
+  var MN = window.Menus;   // menus + icons of every login live in assets/js/menus.js (pure, unit-tested: no two destinations of one menu share an icon)
+  var ICONS = MN.ICONS, GROUPS = MN.GROUPS;
   function icon(name, size) {
     var z = size || 20;
     return '<svg class="i" width="' + z + '" height="' + z + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
            'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + '</svg>';
   }
-  var GROUPS = [
-    { id: "home",     label: "Home",     ic: "home",     pages: [ { id: "dashboard", label: "Dashboard", href: "home" } ] },
-    { id: "schedule", label: "Schedule", ic: "schedule", pages: [ { id: "calendar", label: "Calendar", href: "calendar" },
-                                                                  { id: "planner",  label: "Weekly planner", href: "planner" } ] },
-    { id: "students", label: "Students", ic: "students", pages: [ { id: "students", label: "Roster", href: "students" },
-                                                                  { id: "exams",    label: "Exams",  href: "exams" } ],
-      also: ["student"] },
-    { id: "money",    label: "Money",    ic: "money",    pages: [ { id: "ledger",   label: "Ledger",   href: "ledger" },
-                                                                  { id: "invoices", label: "Invoices", href: "invoices" },
-                                                                  { id: "insights", label: "Insights", href: "insights" } ] }
-  ];
+  function payOn() { try { var o = JSON.parse(store.get("payview") || "null"); return !!(o && o.v === "on" && o.at > Date.now() - 12 * 3600e3); } catch (e) { return false; } }
+  function setPayView(on) { try { store.set("payview", JSON.stringify({ v: on ? "on" : "off", at: Date.now() })); } catch (e) {} }
+  // Ask the database which of my centres show me my pay (tutor_my_pay_modes). Only for logins that teach at a centre; any doubt = no menu entry.
+  async function detectPay(force) {
+    var mode = roleMode(), centreTutor = false;
+    try { var o = org(); centreTutor = !!(o && o.kind === "centre" && o.role === "tutor"); } catch (e) {}
+    if (mode !== "tutor-only" && mode !== "both" && !centreTutor) return false;
+    try {
+      if (!force) { var c = JSON.parse(store.get("payview") || "null"); if (c && c.at > Date.now() - 12 * 3600e3) return c.v === "on"; }
+      var r = await window.sb.rpc("tutor_my_pay_modes");
+      if (r.error) return false;                                      // not installed here yet, or not a centre tutor: no entry, nothing breaks
+      var on = (r.data || []).some(function (x) { return x.pay_view === "monthly_total" || x.pay_view === "per_lesson_and_total"; });
+      setPayView(on); return on;
+    } catch (e) { return false; }
+  }
   // Secondary destinations: sidebar footer on desktop, "More" sheet on phones.
   var EXTRA = [
     { id: "materials", label: "Materials", href: "https://mugcornersg.com", ic: "materials", ext: true, hint: "Materials on MugCorner (opens in a new tab)" },
     { id: "settings",  label: "Settings",  href: "settings",  ic: "settings" }
   ];
+  // A menu entry whose screen isn't built yet (T3 centre tabs): a visible "soon" pill, and the same words for screen readers. The link still goes
+  // to a real page that says "Coming next", never a dead end.
+  function soonTag(g) { return g && g.soon ? '<em class="soon-pill" aria-hidden="true">soon</em><span class="sr-only"> (coming next)</span>' : ""; }
   // External destinations (e.g. Materials → MugCorner) open in a new tab.
   function extAttr(n) { return n.ext ? ' target="_blank" rel="noopener"' : ""; }
-  function groupOf(active) {
-    for (var i = 0; i < GROUPS.length; i++) {
-      var g = GROUPS[i];
+  function groupOf(active, list) {
+    list = list || GROUPS;
+    for (var i = 0; i < list.length; i++) {
+      var g = list[i];
       if ((g.also || []).indexOf(active) > -1) return g;
       for (var j = 0; j < g.pages.length; j++) if (g.pages[j].id === active) return g;
     }
@@ -94,14 +94,22 @@ window.TL = (function () {
 
   // Build sidebar + topbar around the page's <div id="view">
   function mountShell(active, email, title, sub) {
-    var grp = groupOf(active);
-    var extras = EXTRA.filter(function (n) { return !n.ownerOnly || isOwner; });
-    var onExtra = extras.some(function (n) { return n.id === active; });
+    var pageId = active;   // the page's own id (the menu may show a centre's items instead, T12c)
+    var cur = org(), mn = MN.build(roleMode(), cur, OC ? OC.centreTabs(cur) : [], payOn()), G = mn.groups;   // what each login sees: assets/js/menus.js (UX1)
+    var extras = mn.extras.filter(function (n) { return !n.ownerOnly || isOwner; });
+    // (T4 S7) Tutor pay: rates, the pay list and the lessons-taught report; only the owner and staff with "Run tutor pay" (tutors never see pay)
+    if (mn.kind === "centre" && OC && OC.can(cur, "run_tutor_pay")) extras = [{ id: "orgpay", label: "Tutor pay", href: "centre-tutor-pay?id=" + encodeURIComponent(cur.id), ic: "banknote" }].concat(extras);
+    // Revenue: invoiced, collected, tutor pay, margin, outstanding; the centre OWNER only (staff and tutors never see it; the database refuses them too)
+    if (mn.kind === "centre" && cur && cur.role === "owner") extras = [{ id: "orgrevenue", label: "Revenue", href: "centre-revenue?id=" + encodeURIComponent(cur.id), ic: "chart" }].concat(extras);
+    if (mn.kind === "centre") active = centreActive(active, G, cur);   // T12c: a centre has its own menu
+    var grp = groupOf(active, G);
+    var xg = extras.filter(function (n) { return n.id === active || (n.also || []).indexOf(active) > -1; })[0];   // an extra can own sub-tabs (UX1)
+    var onExtra = !!xg;
 
     // Desktop top bar: brand · the four groups · Settings/Materials icons + account menu.
-    var side = GROUPS.map(function (g) {
-      return '<a href="' + g.pages[0].href + '" class="' + (grp === g ? "active" : "") + '"' +
-             (grp === g ? ' aria-current="page"' : "") + '>' + icon(g.ic, 18) + '<span>' + g.label + '</span></a>';
+    var side = G.map(function (g) {
+      return '<a href="' + g.pages[0].href + '" class="' + (grp === g ? "active" : "") + (g.soon ? " is-soon" : "") + '"' +
+             (grp === g ? ' aria-current="page"' : "") + '>' + icon(g.ic, 18) + '<span>' + g.label + soonTag(g) + '</span></a>';
     }).join("");
     var sideExtra = extras.map(function (n) {
       return '<a href="' + n.href + '" class="tn-ic' + (n.id === active ? " active" : "") + '" title="' + (n.hint || n.label) +
@@ -110,17 +118,18 @@ window.TL = (function () {
     var initials = acctInitials();
 
     // Phone bottom bar: the four groups + More.
-    var bar = GROUPS.map(function (g) {
-      return '<a href="' + g.pages[0].href + '" class="' + (grp === g ? "on" : "") + '"' +
-             (grp === g ? ' aria-current="page"' : "") + '>' + icon(g.ic, 22) + '<span>' + g.label + '</span></a>';
+    var bar = G.map(function (g) {
+      return '<a href="' + g.pages[0].href + '" class="' + (grp === g ? "on" : "") + (g.soon ? " is-soon" : "") + '"' +
+             (grp === g ? ' aria-current="page"' : "") + '>' + icon(g.ic, 22) + '<span>' + g.label + soonTag(g) + '</span></a>';
     }).join("") +
       '<button type="button" id="tl-more" class="' + (onExtra ? "on" : "") + '" aria-haspopup="dialog" aria-expanded="false">' +
       icon("more", 22) + '<span>More</span></button>';
 
     // Sub-tabs: the other pages in this group (hidden when the group has one page).
     var subtabs = "";
-    if (grp && grp.pages.length > 1 && grp.pages.some(function (p) { return p.id === active; })) {
-      subtabs = '<nav class="subtabs" aria-label="' + grp.label + '">' + grp.pages.map(function (p) {
+    var sg = grp && grp.pages.length > 1 ? grp : (xg && xg.pages ? xg : null);
+    if (sg && sg.pages.some(function (p) { return p.id === active; })) {
+      subtabs = '<nav class="subtabs" aria-label="' + sg.label + '">' + sg.pages.map(function (p) {
         return '<a href="' + p.href + '" class="' + (p.id === active ? "on" : "") + '"' +
                (p.id === active ? ' aria-current="page"' : "") + '>' + p.label + '</a>';
       }).join("") + '</nav>';
@@ -144,8 +153,9 @@ window.TL = (function () {
       <header class="topnav">
         <div class="tn-in">
           <a class="tn-brand" href="home" aria-label="TutorDeck home">${LOGO}<b>TutorDeck</b></a>
-          <nav class="tn-links" aria-label="Main">${side}</nav>
+          <nav class="tn-links${G.length >= 6 ? " many" : ""}" aria-label="Main">${side}</nav>
           <div class="tn-right">
+            ${orgChipHtml("desk")}
             ${sideExtra}
             <div class="tn-acct">
               <button type="button" id="tl-acct" class="tn-avatar" aria-haspopup="true" aria-expanded="false" aria-label="Account" title="${esc(brandName)}">${esc(initials)}</button>
@@ -159,18 +169,21 @@ window.TL = (function () {
       </header>
       <div class="main" role="main">
         <div class="topbar">
+          ${orgChipHtml("phone")}
           <div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>
         </div>
         ${subtabs}
         ${configBanner()}
         <div class="content" id="content">${inner}</div>
       </div>
-      <nav class="tabbar" aria-label="Main">${bar}</nav>
+      <nav class="tabbar${G.length >= 6 ? " many" : ""}" aria-label="Main">${bar}</nav>
       <div class="nav-scrim" id="tl-scrim"></div>
       ${sheet}`;
     document.body.innerHTML = "";
     document.body.appendChild(app);
+    try { if (window.TLENG_CONFIG && window.TLENG_CONFIG.showEnvBanner) window.TLENG_CONFIG.showEnvBanner(); } catch (e) {}   // "Test version" tab on non-production builds
     document.getElementById("tl-signout").addEventListener("click", signOut);
+    wireOrgSwitcher();
     document.getElementById("tl-signout-m").addEventListener("click", signOut);
     // Desktop account menu
     var acct = document.getElementById("tl-acct"), acctWrap = acct.parentNode;
@@ -184,7 +197,7 @@ window.TL = (function () {
     scrim.addEventListener("click", function () { setSheet(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") { setSheet(false); acctWrap.classList.remove("open"); } });
     // Client view: one floating eye on every page. Tap = hide money instantly (no reload), tap again = show.
-    CV_ACTIVE = active;
+    CV_ACTIVE = pageId;
     if (!document.getElementById("td-cv")) {
       var cvb = document.createElement("button");
       cvb.type = "button"; cvb.id = "td-cv"; cvb.className = "cv-fab";
@@ -200,6 +213,12 @@ window.TL = (function () {
       thb.addEventListener("click", function (e) { e.stopPropagation(); setTheme(!isDark()); });
     }
     applyThemeBtn();
+    // B9-FIX F9: on phones the round buttons float over the text; while the page is being scrolled they fade (CSS: .fab-scrolling), so what is under them can be read
+    var fabTimer = null;
+    window.addEventListener("scroll", function () {
+      document.documentElement.classList.add("fab-scrolling"); clearTimeout(fabTimer);
+      fabTimer = setTimeout(function () { document.documentElement.classList.remove("fab-scrolling"); }, 450);
+    }, { passive: true });
     // First-time tip on whichever page a new user opens first (not over the Calendar's own first tip).
     var calTipsPending = active === "calendar" && !store.get("td_tip_cal-filters");
     // Home decides for itself once its cards are drawn (not alongside the setup or Get paid faster card).
@@ -268,6 +287,150 @@ window.TL = (function () {
       try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(base) === 0) localStorage.removeItem(k); } } catch (e) {}
     }
   };
+  // ---- which kind of login is this? ("solo" | "both" | "tutor-only"), remembered on this device for 12 hours ----
+  // tutor-only = an active TUTOR membership in a centre and no students of their own (an invited centre tutor, whose empty
+  // solo organisation was created at sign-up). Any doubt or error = "solo": the screens people already have never disappear.
+  function roleMode() {
+    try { var o = JSON.parse(store.get("role") || "null"); if (o && o.v && o.at > Date.now() - 12 * 3600e3) return o.v; } catch (e) {}
+    return null;
+  }
+  function setRole(v) { store.set("role", JSON.stringify({ v: v, at: Date.now() })); }
+  // An invited person is linked to the centre by org_claim_invites() (a CONFIRMED email claims its waiting invite). It must run on every page
+  // an invited login can land on (T7: it used to run only on /org, so an invited tutor who went straight to /tutor was never linked).
+  // At most every 30 minutes per login (a stored time), so it adds no waiting to normal page loads; when it links something, the remembered
+  // menu type and organisation list are forgotten so the next lines of requireAuth see the new membership. Any error = nothing to claim.
+  async function claimInvites() {
+    if ((+store.get("claimed_at") || 0) > Date.now() - 30 * 60e3) return;
+    var r = await window.sb.rpc("org_claim_invites");
+    store.set("claimed_at", Date.now());                  // also after an error (organisation tables not installed): don't ask again on every page
+    if (!r.error && r.data > 0) { store.remove("role"); store.remove("orgs"); }
+  }
+  async function detectRole() {
+    var c = roleMode(); if (c) return c;
+    try {
+      var m = await window.sb.from("memberships").select("role,status,organisations(kind)").eq("user_id", UID).eq("status", "active");
+      if (m.error) { setRole("solo"); return "solo"; }                     // organisation tables not installed here (yet)
+      var tutor = (m.data || []).some(function (r) { return r.status === "active" && r.role === "tutor" && r.organisations && r.organisations.kind === "centre"; });   // T24c.5: an ENDED membership is never a centre tutor
+      var mode = "solo";
+      if (tutor) {
+        var st = await window.sb.from("students").select("id", { count: "exact", head: true });
+        mode = (!st.error && st.count === 0) ? "tutor-only" : "both";
+      }
+      setRole(mode); return mode;
+    } catch (e) { return null; }
+  }
+  // The only pages a tutor-only login may open are My lessons and its read-only Schedule (owner's rule, T24 + T6: Settings is for solo, both and centre
+  // owner/staff logins, not for a tutor under a centre). Everything else, Settings included, sends them to My lessons.
+  // Returns the address to go to, or null to stay. Only a CONFIRMED "tutor-only" ever redirects: "solo", "both", null and
+  // anything unexpected stay put, so no solo tutor can be moved by a doubt or an error.
+  var TUTOR_ONLY_PAGES = ["tutor", "tutor-schedule", "tutor-settings", "mypay"];   // T24c: their own profile and password page; /settings stays closed. (T4 S7b) Your pay says plainly when the centre doesn't show pay
+  function tutorOnlyRedirect(active, mode) {
+    if (mode !== "tutor-only") return null;
+    if (!active || TUTOR_ONLY_PAGES.indexOf(active) >= 0) return null;
+    return "tutor";
+  }
+  // ======== T12b: the CURRENT ORGANISATION (TL.org) and the organisation switcher ========
+  // Everyone works "in" one organisation: their solo one (what every login has today), or a centre they chose with the
+  // switcher. Pure choosing logic: assets/js/org-current.js (unit-tested). The list of the person's organisations is read once
+  // (one query about every 12 hours, same as roleMode); the CHOICE is stored per user (td:<uid>:org_pick) and applied at once.
+  // Any error or doubt = their solo organisation. Step 2 only adds the concept and the chip: no page filters by it yet.
+  var OC = window.OrgCurrent || null;
+  function orgCache() {
+    try { var o = JSON.parse(store.get("orgs") || "null"); if (o && Array.isArray(o.list) && o.at > Date.now() - 12 * 3600e3) return o.list; } catch (e) {}
+    return null;
+  }
+  function orgList() { return orgCache() || []; }
+  // → { id, kind, role, name }. On doubt: { id: null, kind: "solo", role: null, name: "" } (id null = "my solo organisation, id unknown").
+  function org() {
+    try { var c = OC && OC.pick(orgList(), store.get("org_pick")); if (c) return c; } catch (e) {}
+    return { id: null, kind: "solo", role: null, name: "" };
+  }
+  async function detectOrgs() {
+    if (!OC) return;
+    // Staff tabs follow the staff member's permissions, which are remembered with the list for 12 hours. So for a centre STAFF login the list is
+    // read again on every page load (one small query): a permission the owner took away (e.g. Issue invoices → Money tab) disappears at once.
+    var cached = orgCache(), refresh = !!cached && cached.some(function (o) { return o.kind === "centre" && o.role === "staff"; });
+    if (cached && !refresh) return;
+    var list = [];
+    try {
+      var m = await window.sb.from("memberships").select("org_id,role,status,permissions,organisations(id,kind,trading_name)").eq("user_id", UID).eq("status", "active");
+      if (!m.error) {                                 // an error (organisation tables not installed here yet) is remembered as "no organisations" = solo
+        list = OC.list(m.data);
+        var solo = list.filter(function (o) { return o.kind === "solo"; })[0];
+        if (solo && list.some(function (o) { return o.kind === "centre" && (o.role === "owner" || o.role === "staff"); })) {
+          // a centre owner or staff member: does their own solo organisation have any students? (error or doubt = yes, keep it)
+          if (refresh && !cached.some(function (o) { return o.kind === "solo"; })) list = OC.dropEmptySolo(list, 0);   // the empty solo shell was already left out last time: no second count
+          else {
+            var st = await window.sb.from("students").select("id", { count: "exact", head: true }).eq("org_id", solo.id);
+            list = OC.dropEmptySolo(list, st.error ? null : st.count);
+          }
+        }
+      }
+    } catch (e) { if (refresh) return; }
+    if (refresh && !list.length) return;                  // the refresh failed or came back empty: keep what we had
+    store.set("orgs", JSON.stringify({ list: list, at: Date.now() }));
+  }
+  function chooseOrg(id) {
+    var o = orgList().filter(function (x) { return x.id === id; })[0];
+    if (!o) return;
+    store.set("org_pick", o.id);
+    location.assign(OC.landing(o));
+  }
+  function orgSwitchOn() { try { return !!(OC && OC.showSwitcher(orgList(), roleMode())); } catch (e) { return false; } }
+  // Two chips, one menu each: the top bar (desktop) and the top of the page (phones, where the top bar is hidden). Hidden unless >1 organisation.
+  function orgChipHtml(where) {
+    if (!orgSwitchOn()) return "";
+    var cur = org(), list = orgList();
+    return '<div class="org-sw org-sw-' + where + '"><button type="button" class="org-chip" aria-haspopup="true" aria-expanded="false" title="Switch organisation">' +
+        '<span class="org-dot ' + (cur.kind === "solo" ? "solo" : "centre") + '"></span><b>' + esc(cur.name || "My tuition") + '</b><svg class="i org-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+      '<div class="org-menu" role="menu"><div class="org-h">Working in</div>' + list.map(function (o) {
+        return '<button type="button" role="menuitem" data-org="' + esc(o.id) + '"' + (o.id === cur.id ? ' aria-current="true" class="on"' : "") + '>' +
+          '<span class="org-dot ' + (o.kind === "solo" ? "solo" : "centre") + '"></span><span class="org-n">' + esc(o.name || "My tuition") + '</span>' +
+          '<small>' + (o.kind === "solo" ? "Your tuition" : o.role === "owner" ? "Centre · owner" : o.role === "staff" ? "Centre · staff" : "Centre · tutor") + '</small></button>';
+      }).join("") + '</div></div>';
+  }
+  function wireOrgSwitcher() {
+    var sws = document.querySelectorAll(".org-sw");
+    sws.forEach(function (sw) {
+      var chip = sw.querySelector(".org-chip");
+      chip.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var o = !sw.classList.contains("open");
+        sws.forEach(function (x) { x.classList.remove("open"); x.querySelector(".org-chip").setAttribute("aria-expanded", "false"); });
+        sw.classList.toggle("open", o); chip.setAttribute("aria-expanded", o ? "true" : "false");
+      });
+      sw.querySelectorAll("[data-org]").forEach(function (b) {
+        b.addEventListener("click", function () { var id = b.getAttribute("data-org"); if (id === org().id) { sw.classList.remove("open"); return; } chooseOrg(id); });
+      });
+    });
+    if (sws.length) {
+      document.addEventListener("click", function () { sws.forEach(function (x) { x.classList.remove("open"); }); });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") sws.forEach(function (x) { x.classList.remove("open"); }); });
+    }
+  }
+  // ======== end T12b ========
+
+  // ======== T12c: solo pages see ONLY the current solo organisation; centres get their own menu ========
+  // Pure logic in assets/js/org-scope.js (unit-tested). Id unknown (organisation tables missing, as on LIVE today), or any error = NO filter,
+  // exactly what the pages did before. See docs/orchestrator/T12c-notes.md for every call site.
+  var OS = window.OrgScope || null;
+  function scope(q) { try { return OS ? OS.scope(q, org()) : q; } catch (e) { return q; } }                 // reads: TL.scope(sb.from("x").select("…")).order(…)
+  function orgFields(r) { try { return OS ? OS.fields(r, org()) : r; } catch (e) { return r; } }             // inserts: TL.orgFields({…}) or TL.orgFields([{…}])
+  function orgId() { try { return OS ? OS.soloId(org()) : null; } catch (e) { return null; } }
+  function inCentre() { try { var o = org(); return !!(o && o.kind === "centre" && o.id); } catch (e) { return false; } }
+  function centreRedirect(active) { try { return OS ? OS.centreRedirect(org(), active) : null; } catch (e) { return null; } }
+  // Which tab of a centre's menu is "on" for this page (the menus themselves: assets/js/menus.js).
+  function centreActive(active, G, o) {
+    if (o.role === "tutor") return active;
+    var tabQ = (/[?&]tab=([a-z]+)/.exec(location.search) || [])[1] || "";
+    return active === "centre-revenue" ? "orgrevenue"                                                                    // the owner's Revenue page lives in the More sheet too
+         : active === "centre-tutor-pay" ? "orgpay"                                                                       // (T4 S7) Tutor pay lives in the More sheet, so no main tab is active
+         : (active === "centre-students" || active === "centre-attendance" || active === "centre-timetable" || active === "centre-money" || active === "centre-people") ? (G.filter(function (g) { return g.page === active; })[0] || G[0] || {}).id
+         : active === "centre" ? (G.filter(function (g) { return (g.tab || "") === tabQ; })[0] || G[0] || {}).id
+         : active === "org" ? (/[?&]id=/.test(location.search) ? "orgsettings" : "orglist") : active;
+  }
+  // ======== end T12c ========
+
   // Old builds kept these unscoped, so a second account in the same browser inherited the first one's
   // state (e.g. "Not logged" hidden, Google Calendar "connected"). Nobody can tell whose they were — drop them.
   (function dropLegacy() {
@@ -662,11 +825,25 @@ window.TL = (function () {
                  calendar: ["Calendar", "Lessons across the week"],
                  ledger: ["Ledger", "Lessons, payments & projections"],
                  settings: ["Settings", "Business, payments & your account"],
+                 centre: ["Centre home", "Today at your centre"],
+                 "centre-students": ["Students", "Your students and their families"],
+                 "centre-attendance": ["Attendance", "Mark lessons and correct marks"],
+                 "centre-timetable": ["Timetable", "The week at your centre"],
+                 "centre-money": ["Money", "Invoice run"],
+                 "centre-people": ["People", "Tutors and staff at your centre"],
+                 "centre-tutor-pay": ["Tutor pay", "Rates, pay list and lessons taught"],
+                 "centre-revenue": ["Revenue", "Invoiced, collected, tutor pay and margin"],
+                 org: /[?&]id=/.test(location.search) ? ["Centre settings", "Your tuition centre, set up your way"] : ["Your centres", "The centres you run or work at"],   // UX1: the title says what the menu entry says
+                 tutor: [(MN && MN.lessonsLabel) ? MN.lessonsLabel(roleMode()) : "My lessons", "Your classes and attendance"],   // UX2: "My centre lessons" for a login with its own students too
+                 "tutor-schedule": ["Schedule", "Your week and weekly slots"],
+                 "tutor-settings": ["Settings", "Your profile and password"],   // UX1: the menu says Settings, so does the page
+                 mypay: ["Your pay", "What you have earned at your centre"],
                  exams: ["Exams", "Upcoming assessments"],
                  invoices: ["Invoices", "Saved invoices"],
                  materials: ["Teaching materials", "Your resource library"],
                  student: ["Student", "Profile"],
                  students: ["Students", "Your roster"] }[active] || ["", ""];
+    if (active === "org" || active === "tutor") { try { document.title = meta[0] + " · TutorDeck"; } catch (e) {} }
 
     if (!window.TL_CONFIGURED) {
       // Render the shell so the setup banner is visible, skip the auth call.
@@ -689,6 +866,21 @@ window.TL = (function () {
         location.replace("login?mfa=1"); return;
       }
     } catch (e) { /* MFA unavailable — proceed as normal */ }
+    // Which menu does this login get? (instant when remembered; one query about every 12 hours; any doubt = the usual menu)
+    try { await claimInvites(); } catch (e) { /* nothing to claim */ }
+    try { await detectRole(); } catch (e) { /* keep the usual menu */ }
+    // B10-FIX F4: the page title and heading were chosen before the role was settled; a login that also has its own students (mode "both") reads "My centre lessons" (centre-only tutors keep "My lessons")
+    if (active === "tutor" && MN && MN.lessonsLabel) { try { meta[0] = MN.lessonsLabel(roleMode()); document.title = meta[0] + " · TutorDeck"; } catch (e) {} }
+    try { await detectOrgs(); } catch (e) { /* solo organisation, as always */ }
+    try { await detectPay(); } catch (e) { /* no Your pay entry */ }          // (T4 S7b) one query about every 12 hours, only for logins that teach at a centre
+    // A tutor-only login who types a solo page's address (students, ledger, planner …) goes to My lessons, like Home does.
+    // The decision only reads the role we just settled; tutorOnlyRedirect() never fires on a doubt, and never for "tutor" itself.
+    var goTo = tutorOnlyRedirect(active, roleMode());
+    if (goTo) { location.replace(goTo); return; }
+    // T12c: while the current organisation is a centre, a solo page's address leads to the centre home instead (never for tutor-only, handled above).
+    if (roleMode() !== "tutor-only") { var cgo = centreRedirect(active); if (cgo) { location.replace(cgo); return; } }
+    // T12b: a centre owner/admin whose current organisation is a centre lands on the centre page, not the solo dashboard.
+    try { var homeTo = OC && OC.homeRedirect(active, org()); if (homeTo) { location.replace(homeTo); return; } } catch (e) {}
     // Brand the top bar with this tutor's business name. Draw the page straight away with the name we saw
     // last time on this browser (no blank screen while the profile loads); fix it up if it has changed.
     // First visit on a browser: wait for the profile as before.
@@ -762,8 +954,9 @@ window.TL = (function () {
   // ---- In-app dialogs: ONE component for every confirm / alert / prompt (no browser pop-ups) ----
   // TL.confirm({ title, message, confirmText, cancelText, danger }) → Promise<boolean>
   // TL.alert(message | { title, message, confirmText })            → Promise<void>
-  // TL.prompt({ title, message, placeholder, confirmText, danger, match }) → Promise<string|null>
+  // TL.prompt({ title, message, placeholder, confirmText, danger, match, required }) → Promise<string|null>
   //   (match: the confirm button stays disabled until the typed text equals it, e.g. "DELETE")
+//   (required: a sentence; an empty box then keeps the dialog open and shows it in red inside the dialog until the person types)
   // Esc or a tap on the dimmed backdrop = Cancel. Enter in a text box = confirm; otherwise Enter presses the
   // focused button. Focus starts on Cancel for destructive (danger) dialogs, on the main button otherwise,
   // and stays inside the dialog (Tab loops). Messages are plain text; line breaks are kept.
@@ -781,6 +974,7 @@ window.TL = (function () {
       wrap.innerHTML = '<div class="td-dlg-box' + (o.danger ? ' danger' : '') + (o.body ? ' form' : '') + '" role="' + (o.body ? 'dialog' : 'alertdialog') + '" aria-modal="true" aria-labelledby="td-dlg-t" aria-describedby="td-dlg-m">' +
         '<h2 class="td-dlg-t" id="td-dlg-t"></h2><p class="td-dlg-m" id="td-dlg-m"></p>' +
         (isPrompt ? '<input class="td-dlg-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">' : '') +
+        (isPrompt && o.required ? '<p class="td-dlg-err" role="alert" hidden></p>' : '') +
         '<div class="td-dlg-acts' + (o.cancelLink ? ' link' : '') + '">' + (hasCancel ? '<button type="button" class="btn' + (o.cancelLink ? ' td-dlg-link' : '') + '" data-no></button>' : '') +
         '<button type="button" class="btn ' + (o.danger ? 'btn-danger' : 'btn-primary') + '" data-yes></button></div></div>';
       wrap.querySelector(".td-dlg-t").textContent = o.title || "";
@@ -810,7 +1004,7 @@ window.TL = (function () {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
         else if (e.key === "Enter" && (document.activeElement === inp || !document.activeElement || document.activeElement === document.body ||
                  (o.body && document.activeElement.tagName === "INPUT" && o.body.contains(document.activeElement)))) {
-          e.preventDefault(); if (!yesB.disabled) done(true);
+          e.preventDefault(); if (!yesB.disabled) tryYes();
         } else if (e.key === "Tab") {                      // keep focus inside the dialog
           var f = Array.prototype.filter.call(wrap.querySelectorAll("input,button,select,textarea,summary,a[href]"), function (x) { return !x.disabled && x.offsetParent !== null; });
           if (!f.length) return;
@@ -820,7 +1014,11 @@ window.TL = (function () {
         }
       }
       document.addEventListener("keydown", onKey, true);
-      yesB.addEventListener("click", function () { done(true); });
+      // o.required (prompt only): text for the red line shown INSIDE the dialog when the box is empty; the dialog stays open and nothing happens (B11-POLISH)
+      var errP = wrap.querySelector(".td-dlg-err");
+      if (errP && inp) inp.addEventListener("input", function () { errP.hidden = true; });
+      function tryYes() { if (errP && !inp.value.trim()) { errP.textContent = o.required; errP.hidden = false; inp.focus(); return; } done(true); }
+      yesB.addEventListener("click", tryYes);
       if (noB) noB.addEventListener("click", function () { done(false); });
       wrap.addEventListener("click", function (e) { if (e.target === wrap && !o.keepOnBackdrop) done(!hasCancel); });   // backdrop = Cancel (or OK for a plain notice)
       setTimeout(function () {
@@ -835,6 +1033,16 @@ window.TL = (function () {
   function tlConfirm(o) { return dialog(Object.assign({ confirmText: "OK" }, o)).then(function (v) { return !!v; }); }
   function tlAlert(o) { if (typeof o === "string") o = { message: o }; return dialog(Object.assign({ confirmText: "OK", cancelText: false }, o)).then(function () {}); }
   function tlPrompt(o) { return dialog(Object.assign({ confirmText: "OK" }, o, { prompt: true })); }
+  // The free plan covers 5 active students; the database refuses the 6th with an error starting "FREE_LIMIT".
+  // TL.freeLimit(error) → Promise<boolean>: true if it WAS that error (a friendly prompt was shown, "See plans" opens
+  // Settings → Your plan), false for any other error (the caller shows it as before).
+  function tlFreeLimit(err) {
+    if (!err || !/^FREE_LIMIT/.test(String(err.message || ""))) return Promise.resolve(false);
+    return tlConfirm({ title: "Your free plan is full",
+      message: "The free plan covers 5 active students. Solo Pro is unlimited \u2014 S$14.90 a month, with a 30-day free trial and no card needed to start.\n\nYour existing students and lessons are untouched.",
+      confirmText: "See plans", cancelText: "Not now" })
+      .then(function (go) { if (go) location.href = "settings#plan-card"; return true; });
+  }
 
   function askDiscard(yes) {
     tlConfirm({ title: "Discard changes?", message: "What you\u2019ve typed in this form will be lost.",
@@ -1172,16 +1380,16 @@ window.TL = (function () {
   // Flip any "scheduled" lesson whose time has passed to "done" (unpaid),
   // so completed lessons show up as owed without needing a background server.
   async function promotePastLessons() {
-    if (!window.sb) return;
+    if (!window.sb || inCentre()) return;   // T12c: this is the solo pages' job; a centre's lessons follow attendance, set by the system
     var n = new Date(), p = function (x) { return (x < 10 ? "0" : "") + x; };
     var today = n.getFullYear() + "-" + p(n.getMonth() + 1) + "-" + p(n.getDate());
     var nowT = p(n.getHours()) + ":" + p(n.getMinutes()) + ":" + p(n.getSeconds());
     try {
       // past dates: always promote
-      await window.sb.from("lessons").update({ status: "done" })
+      await scope(window.sb.from("lessons").update({ status: "done" }))
         .eq("status", "scheduled").lt("lesson_date", today);
       // today: promote only those whose end time has already passed
-      await window.sb.from("lessons").update({ status: "done" })
+      await scope(window.sb.from("lessons").update({ status: "done" }))
         .eq("status", "scheduled").eq("lesson_date", today).lte("end_time", nowT);
     } catch (e) { /* non-fatal */ }
   }
@@ -1204,14 +1412,14 @@ window.TL = (function () {
   // unpaid. Never creates an invoice; invoices replaced by a newer one are left as they were (same as the Ledger).
   async function syncInvoicesForLessons(ids, paidDate) {
     ids = (ids || []).map(String);
-    var q = await window.sb.from("invoices").select("id,data,status");
+    var q = await scope(window.sb.from("invoices").select("id,data,status"));
     if (q.error) return;
     var hits = (q.data || []).filter(function (v) {
       var lids = (v.data && v.data.lesson_ids) || [];
       return !(v.data && v.data.replaced_by) && lids.some(function (x) { return ids.indexOf(String(x)) > -1; });
     });
     for (var i = 0; i < hits.length; i++) {
-      var v = hits[i], chk = await window.sb.from("lessons").select("id,paid").in("id", v.data.lesson_ids);
+      var v = hits[i], chk = await scope(window.sb.from("lessons").select("id,paid")).in("id", v.data.lesson_ids);
       var got = chk.data || [], allPaid = got.length > 0 && got.every(function (l) { return l.paid; });
       if (allPaid && v.status !== "paid") await window.sb.from("invoices").update({ status: "paid", paid_date: paidDate || todayISO() }).eq("id", v.id);
       else if (!allPaid && v.status === "paid") await window.sb.from("invoices").update({ status: "issued", paid_date: null }).eq("id", v.id);
@@ -1261,8 +1469,8 @@ window.TL = (function () {
   }
 
   return { requireAuth: requireAuth, signOut: signOut, mountShell: mountShell, coach: coach,
-           store: store, uid: function () { return UID; }, plural: plural,
-           confirm: tlConfirm, alert: tlAlert, prompt: tlPrompt,
+           store: store, org: org, orgs: orgList, scope: scope, orgFields: orgFields, orgId: orgId, roleMode: roleMode, setRole: setRole, detectRole: detectRole, tutorOnlyRedirect: tutorOnlyRedirect, detectPay: detectPay, setPayView: setPayView, payOn: payOn, uid: function () { return UID; }, plural: plural,
+           confirm: tlConfirm, alert: tlAlert, prompt: tlPrompt, freeLimit: tlFreeLimit,
            guide: { on: GUIDE, card: guideCard, formHint: guideFormHint, finish: setOnboarded, onboarded: onboarded },
            sgd: sgd, isClient: isClient, setClient: setClient, hoursBetween: hoursBetween, amount: amount, examMarks: examMarks,
            promotePastLessons: promotePastLessons, postalLookup: postalLookup, wirePostal: wirePostal,

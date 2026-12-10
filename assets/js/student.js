@@ -18,21 +18,21 @@
     if(!sid){$("p-head").innerHTML='<div class="card"><p>No student selected. <a href="students">Back to students</a>.</p></div>';return;}
     await TL.promotePastLessons();
 
-    var sres=await window.sb.from("students").select("id,name,kind,level,contact,location,recipient_name,notes,active,pay_by_bank,end_date").eq("id",sid).single();
+    var sres=await TL.scope(window.sb.from("students").select("id,name,kind,level,contact,location,recipient_name,notes,active,pay_by_bank,end_date")).eq("id",sid).single();
     if(sres.error||!sres.data){$("p-head").innerHTML='<div class="card"><p>Couldn\'t load this student. <a href="students">Back to students</a>.</p></div>';return;}
     student=sres.data;setTitle(student.name);
 
     var LCOLS="id,slot_id,slot_date,lesson_date,start_time,end_time,subject,level,amount,paid,status,topics,homework,remarks,subject_notes,compensation";
     // `stream` and `charge_note` come from migrations that may not have been run yet: each is dropped if the database says it is missing
-    var lres=await TL.sg.run(function(on){ return window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note").eq("student_id",sid); });
-    if(lres.error) lres=await TL.sg.run(function(on){ return window.sb.from("lessons").select(LCOLS+(on?",stream":"")).eq("student_id",sid); });   // charge_note migration not run yet
+    var lres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":"")+",charge_note")).eq("student_id",sid); });
+    if(lres.error) lres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("lessons").select(LCOLS+(on?",stream":""))).eq("student_id",sid); });   // charge_note migration not run yet
     lessons=lres.data||[];
     // A cancelled lesson's billable amount is its compensation (0 if none) — every KPI/
     // table below reads plain l.amount, so normalizing it once here keeps that code simple.
     lessons.forEach(function(l){ if(l.status==="cancelled") l.amount=Number(l.compensation)||0; });
-    var xres=await window.sb.from("exams").select("id,exam_date,assessment_type,subject,topics,remarks,score,max_score").eq("student_id",sid);
+    var xres=await TL.scope(window.sb.from("exams").select("id,exam_date,assessment_type,subject,topics,remarks,score,max_score")).eq("student_id",sid);
     exams=xres.data||[];
-    var slres=await TL.sg.run(function(on){ return window.sb.from("recurring_slots").select("id,weekday,start_time,end_time,subject,level,rate"+(on?",stream":"")).eq("student_id",sid).eq("active",true); });
+    var slres=await TL.sg.run(function(on){ return TL.scope(window.sb.from("recurring_slots").select("id,weekday,start_time,end_time,subject,level,rate"+(on?",stream":""))).eq("student_id",sid).eq("active",true); });
     slots=slres.data||[];
     if(schM==null){ var nn=new Date(); schY=nn.getFullYear(); schM=nn.getMonth(); }
 
@@ -105,7 +105,10 @@
       end_date:($("e-enddate")&&$("e-enddate").value)||null
     }).eq("id",sid);
     b.disabled=false;
-    if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
+    if(res.error){
+      if(await TL.freeLimit(res.error)){msg.textContent="Your free plan covers 5 active students.";msg.className="msg err";return;}
+      msg.textContent=res.error.message;msg.className="msg err";return;
+    }
     closeEdit();load();
   }
 
@@ -136,7 +139,7 @@
         ?'<span class="kind-tag">cancelled</span>'+(l.amount>0?(l.paid?' <span class="badge paid">Paid</span>':' <span class="badge owed">Unpaid</span>'):'')
         :(l.status==="scheduled"?'<span class="kind-tag">scheduled</span>':(l.paid?'<span class="badge paid">Paid</span>':(TL.noCharge(l)?'<span class="badge nocharge">No charge'+(l.charge_note?' · '+esc(l.charge_note):'')+'</span>':'<span class="badge owed">Unpaid</span>')));
       return '<tr data-lid="'+l.id+'"><td data-label="Date">'+prettyDate(l.lesson_date)+'</td>'+
-        '<td data-label="Subject">'+(TL.classLabel(l,student,"auto")?esc(TL.classLabel(l,student,"auto")):'<span class="muted">—</span>')+'</td>'+
+        '<td data-label="Subject">'+(lessonHtml(l)||'<span class="muted">—</span>')+'</td>'+
         '<td data-label="Amount">'+TL.sgd(l.amount)+'</td>'+
         '<td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-led="'+l.id+'">Edit</button></td></tr>';
@@ -183,7 +186,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes recorded</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span></div>'+bits+'</div>';
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotHtml(l)?' · '+slotHtml(l):"")+'</span></div>'+bits+'</div>';
     }).join("")+'</div>';
   }
 
@@ -204,7 +207,10 @@
     el.innerHTML=u.sort().map(function(n){return '<option value="'+String(n).replace(/"/g,"&quot;")+'">';}).join("");
   }
   // Weekly slot line: "Maths G2" (the Year is in the header). Old slots that hold "G2" in level or subject read the same.
-  function slotLine(s){ var p=TL.classParts(s,student); return [p.subject,p.stream].filter(Boolean).join(" "); }
+  // The same look for one or several subjects: each subject followed by its own stream pill. slotHtml leaves the year out
+  // (the header already shows it); lessonHtml (lesson table) adds it once in grey, short on a phone.
+  function slotHtml(s){ return TL.streams.classHtml(s,student,{noYear:true,plain:true}); }
+  function lessonHtml(l){ return TL.streams.classHtml(l,student,{phone:!!(window.matchMedia&&window.matchMedia("(max-width:820px)").matches)}); }
   function openLesson(id){
     var l=lessons.filter(function(x){return x.id===id;})[0];if(!l)return;
     lessonId=id;
@@ -289,7 +295,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes yet</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span>'+
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotHtml(l)?' · '+slotHtml(l):"")+'</span>'+
         '<button class="tact" data-note="'+l.id+'">'+(has?"Edit":"Add notes")+'</button></div>'+bits+'</div>';
     }).join("")+'</div>';
     $("p-notes").querySelectorAll("[data-note]").forEach(function(b){b.addEventListener("click",function(){openNotes(b.dataset.note);});});
@@ -327,7 +333,7 @@
     var rows=slots.map(function(s){
       return '<div class="slotline">'+
         '<span class="slt">'+DOW[s.weekday]+" "+hhmm(s.start_time)+"–"+hhmm(s.end_time)+'</span>'+
-        '<span class="slsub">'+esc(slotLine(s))+'</span>'+
+        '<span class="slsub">'+slotHtml(s)+'</span>'+
         '<span class="slc">'+TL.sgd(TL.amount(s.rate,hhmm(s.start_time),hhmm(s.end_time)))+'</span></div>';
     }).join("");
     $("p-slots").innerHTML='<div class="slotwrap">'+rows+link+'</div>';
@@ -490,9 +496,9 @@
       var shared={assessment_type:$("x-type").value.trim()||null,remarks:$("x-remarks").value.trim()||null,
         score:null,max_score:$("x-maxscore").value!==""?parseFloat($("x-maxscore").value):null};
       var bb=$("x-save");bb.disabled=true;
-      var ins=await window.sb.from("exams").insert(picks.map(function(p){
+      var ins=await window.sb.from("exams").insert(TL.orgFields(picks.map(function(p){
         return Object.assign({tutor_id:userId,student_id:sid,exam_date:p.exam_date,subject:p.subject,topics:p.topics},shared);
-      }));
+      })));
       bb.disabled=false;
       if(ins.error){msg.textContent=ins.error.message;msg.className="msg err";return;}
       closeExam();load();return;
@@ -506,7 +512,7 @@
     var b=$("x-save");b.disabled=true;
     var res=examId
       ? await window.sb.from("exams").update(fields).eq("id",examId)
-      : await window.sb.from("exams").insert(Object.assign({tutor_id:userId,student_id:sid},fields));
+      : await window.sb.from("exams").insert(TL.orgFields(Object.assign({tutor_id:userId,student_id:sid},fields)));
     b.disabled=false;
     if(res.error){msg.textContent=res.error.message;msg.className="msg err";return;}
     closeExam();load();
