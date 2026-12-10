@@ -351,7 +351,8 @@ test("vercel.json: one WhatsApp function, rewrites for the three public addresse
   const v = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../vercel.json"), "utf8"));
   assert.strictEqual(v.crons.length, 2, "Hobby: two crons at most"); assert.ok(v.crons.every((c) => !/whatsapp/.test(c.path)), "the WhatsApp job rides the email cron");
   const rw = Object.fromEntries(v.rewrites.map((x) => [x.source, x.destination]));
-  assert.deepStrictEqual(rw, { "/api/whatsapp-webhook": "/api/whatsapp?a=webhook", "/api/whatsapp-cron": "/api/whatsapp?a=cron", "/api/whatsapp-send": "/api/whatsapp?a=send", "/api/postal": "/api/gcal?a=postal" });
+  assert.deepStrictEqual(rw, { "/api/whatsapp-webhook": "/api/whatsapp?a=webhook", "/api/whatsapp-cron": "/api/whatsapp?a=cron", "/api/whatsapp-send": "/api/whatsapp?a=send", "/api/postal": "/api/gcal?a=postal",
+    "/api/hitpay-webhook": "/api/gcal?a=hitpay&h=webhook", "/api/hitpay-link": "/api/gcal?a=hitpay&h=link", "/api/hitpay": "/api/gcal?a=hitpay" });   // PAY1 rides on api/gcal.js too
   assert.ok(v.functions["api/whatsapp.js"].maxDuration >= 30);
   const routes = require("fs").readdirSync(require("path").join(__dirname, "../api")).filter((f) => f.endsWith(".js") && f[0] !== "_");
   assert.ok(routes.length <= 12, "Vercel Hobby: at most 12 serverless functions (found " + routes.length + ")"); assert.ok(routes.includes("whatsapp.js") && !routes.some((f) => /^whatsapp-/.test(f)));

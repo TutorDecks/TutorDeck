@@ -38,7 +38,8 @@
   function waAlertOn(s) { return waOn(s) && !!s.whatsapp.staff_alert && s.whatsapp.staff_alert.enabled; }
   function waQuietOn(s) { return waOn(s) && !!s.whatsapp.quiet_hours && s.whatsapp.quiet_hours.enabled; }
   function depOn(s) { return s.billing.deposit.mode !== "none"; }                                // deposit details matter only when there is a deposit
-  function lfOn(s) { return !!s.billing.late_fee.enabled; }                                        // late-fee details matter only when late fees are on
+  function lfOn(s) { return !!s.billing.late_fee.enabled; }
+  function hpOn(s) { return !!s.payments.modes && s.payments.modes.indexOf("hitpay") > -1; }           // HitPay details matter only when HitPay is one of the ways to pay                                        // late-fee details matter only when late fees are on
   function tutorsAsk(s) { return s.lessons.timetable_editing === "tutors_propose"; }              // only the “Tutors ask” centres have requests
   function tutorsChange(s) { return s.lessons.timetable_editing !== "admin_only"; }          // the switches and limits matter only when tutors may change lessons
   function slotsOn(s) { return tutorsChange(s) && !!s.lessons.tutors_edit.weekly_slots; }    // T6.5: the notice rules matter only when tutors may change their weekly slots
@@ -279,8 +280,8 @@
         o("statement_matching", "Bank statement matching"),
         o("hitpay", "HitPay — your own account, “Pay now” link"),
         o("stripe", "Stripe — your own account, “Pay now” link")],
-        soonOptions: ["hitpay", "stripe"],
-        help: "Cash, bank transfer and cheque can always be recorded by hand. Money always goes straight to your account." },
+        soonOptions: ["stripe"],
+        help: "Cash, bank transfer and cheque can always be recorded by hand. Money always goes straight to your account. HitPay: connect your own HitPay account under Money > Online pay (the owner does this once); families then get a Pay online button on their invoice." },
       { path: "payments.paynow.type", keywords: ["qr", "uen", "mobile", "phone"], label: "PayNow to", type: "select", options: [o("uen", "UEN"), o("mobile", "Mobile number")] },
       { path: "payments.paynow.id", keywords: ["qr", "uen", "mobile number", "phone number", "where parents pay"], label: "PayNow UEN or number", type: "text" },
       // T34: statement matching is built for the custom column mapping. DBS/POSB, OCBC and UOB stay "coming soon" until each has been checked against a real
@@ -297,9 +298,12 @@
         show: function (s) { return s.payments.modes.indexOf("statement_matching") > -1; }, help: "0 to 30 days." },
       { path: "payments.statement.window_after_days", parent: ["payments.modes"], label: "…and up to this many days after its due date", type: "number",
         show: function (s) { return s.payments.modes.indexOf("statement_matching") > -1; }, help: "0 to 365 days. A payment outside this window waits for a person." },
-      { path: "payments.hitpay.paynow", keywords: ["gateway", "online payment"], label: "HitPay: PayNow", type: "toggle", soon: true },
-      { path: "payments.hitpay.cards", keywords: ["credit card", "gateway", "fees"], label: "HitPay: cards (higher fees)", type: "toggle", soon: true },
-      { path: "payments.gateway_fees", keywords: ["card fees", "processing fee", "surcharge", "hitpay", "stripe"], label: "Gateway fees", type: "select", options: [o("absorb", "Absorbed by the centre"), o("pass_on", "Passed on as a separate line")] },
+      { path: "payments.hitpay.paynow", keywords: ["gateway", "online payment", "pay online", "hitpay"], parent: ["payments.modes"], label: "HitPay: families can pay by PayNow online", type: "toggle", show: hpOn,
+        help: "HitPay's fee for PayNow is low. The family pays a whole invoice at a time." },
+      { path: "payments.hitpay.cards", keywords: ["credit card", "gateway", "fees", "pay online", "hitpay"], parent: ["payments.modes"], label: "HitPay: families can pay by card online (HitPay charges you more for cards)", type: "toggle", show: hpOn },
+      { path: "payments.gateway_fees", parent: ["payments.modes"], keywords: ["card fees", "processing fee", "surcharge", "hitpay", "stripe"], label: "Who pays HitPay's fee", type: "select", options: [o("absorb", "The centre (families pay the invoice amount only)"), o("pass_on", "Families (added to the invoice as a separate line)")],
+        soonOptions: ["pass_on"], show: hpOn,
+        help: "HitPay charges the centre a fee on every online payment. Passing it on to families is not built yet, and while it is chosen Pay online stays off." },
       { path: "payments.partial_payments", keywords: ["instalment", "part payment", "pay in parts", "deposit"], label: "Allow partial payments", type: "toggle" },
       { path: "payments.overpayments", keywords: ["extra payment", "too much", "credit", "refund"], label: "Overpayments", type: "select", options: [o("credit", "Kept as credit for the family"), o("refund", "Refunded manually")] }
     ]},

@@ -147,7 +147,7 @@
     invs = (ls.data && ls.data.rows) || []; numb = nb.error ? null : nb.data;
     draw(); syncUrl();
   }
-  function syncUrl() { try { history.replaceState(null, "", location.pathname + "?" + (tab === "inv" ? "id=" + encodeURIComponent(orgId) + "&tab=invoices" : tab === "dep" ? "id=" + encodeURIComponent(orgId) + "&tab=deposits" : tab === "ref" ? "id=" + encodeURIComponent(orgId) + "&tab=refunds" : tab === "late" ? "id=" + encodeURIComponent(orgId) + "&tab=latefees" : tab === "stmt" ? "id=" + encodeURIComponent(orgId) + "&tab=statements" : tab === "mail" ? "id=" + encodeURIComponent(orgId) + "&tab=email" : tab === "wa" ? "id=" + encodeURIComponent(orgId) + "&tab=whatsapp" : CM.toQuery(orgId, month))); } catch (e) {} }
+  function syncUrl() { try { history.replaceState(null, "", location.pathname + "?" + (tab === "inv" ? "id=" + encodeURIComponent(orgId) + "&tab=invoices" : tab === "dep" ? "id=" + encodeURIComponent(orgId) + "&tab=deposits" : tab === "ref" ? "id=" + encodeURIComponent(orgId) + "&tab=refunds" : tab === "late" ? "id=" + encodeURIComponent(orgId) + "&tab=latefees" : tab === "stmt" ? "id=" + encodeURIComponent(orgId) + "&tab=statements" : tab === "mail" ? "id=" + encodeURIComponent(orgId) + "&tab=email" : tab === "wa" ? "id=" + encodeURIComponent(orgId) + "&tab=whatsapp" : tab === "online" ? "id=" + encodeURIComponent(orgId) + "&tab=online" : CM.toQuery(orgId, month))); } catch (e) {} }
 
   // ---------------------------------------------------------------- actions
   async function act(fn) {
@@ -244,13 +244,13 @@
   }
 
   // ---------------------------------------------------------------- tabs
-  var TABS = ["run", "inv", "dep", "ref", "late", "stmt", "mail", "wa"];
+  var TABS = ["run", "inv", "dep", "ref", "late", "stmt", "mail", "wa", "online"];
   function setTab(name, focus) {
     tab = TABS.indexOf(name) > -1 ? name : "run";
     var run = tab === "run";
     TABS.forEach(function (t) { var on = t === tab, b = $("cm-tab-" + t); $("cm-" + t).hidden = !on; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
     if (focus) $("cm-tab-" + tab).focus();
-    var SUBS = { run: "Invoice run", inv: "Invoices & payments", dep: "Deposits", ref: "Refunds", late: "Late fees", mail: "Family email", wa: "WhatsApp" };
+    var SUBS = { run: "Invoice run", inv: "Invoices & payments", dep: "Deposits", ref: "Refunds", late: "Late fees", mail: "Family email", wa: "WhatsApp", online: "Online pay" };
     var subEl = document.querySelector(".topbar .sub"); if (subEl) subEl.textContent = SUBS[tab];   // the subtitle names the tab that is open
     say("");
     if (run && !ranRun) { ranRun = true; load(); } else if (run) syncUrl();
@@ -261,6 +261,7 @@
     if (tab === "stmt") { if (window.CentreStatements) window.CentreStatements.show(); syncUrl(); }
     if (tab === "mail") { if (window.CentreEmail) window.CentreEmail.show(); syncUrl(); }
     if (tab === "wa") { if (window.CentreWhatsApp) window.CentreWhatsApp.show(); syncUrl(); }
+    if (tab === "online") { if (window.CentreOnline) window.CentreOnline.show(); syncUrl(); }
   }
 
   // ---------------------------------------------------------------- wiring
@@ -273,6 +274,7 @@
     $("cm-tab-stmt").addEventListener("click", function () { setTab("stmt"); });
     $("cm-tab-mail").addEventListener("click", function () { setTab("mail"); });
     $("cm-tab-wa").addEventListener("click", function () { setTab("wa"); });
+    $("cm-tab-online").addEventListener("click", function () { setTab("online"); });
     $("cm").querySelector(".cm-tabs").addEventListener("keydown", function (e) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setTab(TABS[(TABS.indexOf(tab) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length], true); }
     });
@@ -315,7 +317,7 @@
     orgId = id;
     var st = CM.fromQuery(location.search); urlMonth = !!st.month;
     month = st.month || CM.defaultMonth(localToday(), "postpaid_lessons");
-    tab = q.get("tab") === "invoices" ? "inv" : q.get("tab") === "deposits" ? "dep" : q.get("tab") === "refunds" ? "ref" : q.get("tab") === "latefees" ? "late" : q.get("tab") === "statements" ? "stmt" : q.get("tab") === "email" ? "mail" : q.get("tab") === "whatsapp" ? "wa" : "run";
+    tab = q.get("tab") === "invoices" ? "inv" : q.get("tab") === "deposits" ? "dep" : q.get("tab") === "refunds" ? "ref" : q.get("tab") === "latefees" ? "late" : q.get("tab") === "statements" ? "stmt" : q.get("tab") === "email" ? "mail" : q.get("tab") === "whatsapp" ? "wa" : q.get("tab") === "online" ? "online" : "run";
     wire(); nav();
     noMoneyAccess().then(function (none) {
       if (none) return;

@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Centre money · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=375">
+<link rel="stylesheet" href="assets/css/app.css?v=378">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .cm-wrap{max-width:820px;display:flex;flex-direction:column;gap:14px}
@@ -147,6 +147,19 @@
   .cw-t-h{display:flex;align-items:center;gap:12px}
   .cw-tpls{margin-top:6px}
   @media(max-width:820px){.cw-t-h{flex-wrap:wrap}.cw-in,#cw-q,#cw-pid,#cw-wid,#cw-to{font-size:16px}}
+  /* ---- online pay (PAY1) ---- */
+  .co-check{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+  .co-check li{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+  .co-check li.done{color:var(--accent-ink);font-weight:600}
+  .co-envs{display:flex;flex-direction:column;gap:6px}
+  .co-env{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+  .co-env input{width:22px;height:22px;accent-color:var(--accent)}
+  .co-row{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+  .co-row:first-child{border-top:none}
+  .co-main{min-width:0;overflow-wrap:anywhere;font-size:14px}
+  .co-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .co-ev{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px}
+  @media(max-width:820px){.co-row{flex-direction:column}.co-side{flex-direction:row;align-items:center;flex-wrap:wrap}}
   /* ---- deposits (S4) ---- */
   .cd-big{font-size:30px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
   /* ---- bank statements (T34) ---- */
@@ -173,7 +186,7 @@
   .ok-note{color:var(--accent-ink);font-weight:600}
   @media(max-width:820px){.st-two{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=375">
+<link rel="stylesheet" href="assets/css/dark.css?v=378">
 </head>
 <body>
 <div id="view" data-page="centre-money">
@@ -187,6 +200,7 @@
       <button class="cm-tab" id="cm-tab-stmt" role="tab" type="button" aria-selected="false" aria-controls="cm-stmt" tabindex="-1">Statements</button>
       <button class="cm-tab" id="cm-tab-mail" role="tab" type="button" aria-selected="false" aria-controls="cm-mail" tabindex="-1">Email</button>
       <button class="cm-tab" id="cm-tab-wa" role="tab" type="button" aria-selected="false" aria-controls="cm-wa" tabindex="-1">WhatsApp</button>
+      <button class="cm-tab" id="cm-tab-online" role="tab" type="button" aria-selected="false" aria-controls="cm-online" tabindex="-1">Online pay</button>
     </div>
     <div id="cm-notices" aria-live="polite"></div>
     <div class="cm-msg" id="cm-msg" role="status" aria-live="polite"></div>
@@ -207,6 +221,7 @@
     <div class="cm-panel" id="cm-stmt" role="tabpanel" aria-labelledby="cm-tab-stmt" hidden></div>
     <div class="cm-panel" id="cm-mail" role="tabpanel" aria-labelledby="cm-tab-mail" hidden></div>
     <div class="cm-panel" id="cm-wa" role="tabpanel" aria-labelledby="cm-tab-wa" hidden></div>
+    <div class="cm-panel" id="cm-online" role="tabpanel" aria-labelledby="cm-tab-online" hidden></div>
   </div>
 
   <!-- invoice sheet -->
@@ -223,28 +238,30 @@
 </div>
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
-<script src="assets/js/config.js?v=375"></script>
-<script src="assets/js/supabase.js?v=375"></script>
-<script src="assets/js/menus.js?v=375"></script>
-<script src="assets/js/org-current.js?v=375"></script>
-<script src="assets/js/org-scope.js?v=375"></script>
-<script src="assets/js/app.js?v=375"></script>
-<script src="assets/js/money.js?v=375"></script>
-<script src="assets/js/centre-money-core.js?v=375"></script>
-<script src="assets/js/centre-payments-core.js?v=375"></script>
-<script src="assets/js/centre-deposits-core.js?v=375"></script>
-<script src="assets/js/centre-refunds-core.js?v=375"></script>
-<script src="assets/js/centre-late-fees-core.js?v=375"></script>
-<script src="assets/js/statement-core.js?v=375"></script>
-<script src="assets/js/invoice-email-core.js?v=375"></script>
-<script src="assets/js/whatsapp-core.js?v=375"></script>
-<script src="assets/js/centre-money.js?v=375"></script>
-<script src="assets/js/centre-payments.js?v=375"></script>
-<script src="assets/js/centre-deposits.js?v=375"></script>
-<script src="assets/js/centre-refunds.js?v=375"></script>
-<script src="assets/js/centre-late-fees.js?v=375"></script>
-<script src="assets/js/statements.js?v=375"></script>
-<script src="assets/js/centre-email.js?v=375"></script>
-<script src="assets/js/centre-whatsapp.js?v=375"></script>
+<script src="assets/js/config.js?v=378"></script>
+<script src="assets/js/supabase.js?v=378"></script>
+<script src="assets/js/menus.js?v=378"></script>
+<script src="assets/js/org-current.js?v=378"></script>
+<script src="assets/js/org-scope.js?v=378"></script>
+<script src="assets/js/app.js?v=378"></script>
+<script src="assets/js/money.js?v=378"></script>
+<script src="assets/js/centre-money-core.js?v=378"></script>
+<script src="assets/js/centre-payments-core.js?v=378"></script>
+<script src="assets/js/centre-deposits-core.js?v=378"></script>
+<script src="assets/js/centre-refunds-core.js?v=378"></script>
+<script src="assets/js/centre-late-fees-core.js?v=378"></script>
+<script src="assets/js/statement-core.js?v=378"></script>
+<script src="assets/js/invoice-email-core.js?v=378"></script>
+<script src="assets/js/whatsapp-core.js?v=378"></script>
+<script src="assets/js/centre-money.js?v=378"></script>
+<script src="assets/js/centre-payments.js?v=378"></script>
+<script src="assets/js/centre-deposits.js?v=378"></script>
+<script src="assets/js/centre-refunds.js?v=378"></script>
+<script src="assets/js/centre-late-fees.js?v=378"></script>
+<script src="assets/js/statements.js?v=378"></script>
+<script src="assets/js/centre-email.js?v=378"></script>
+<script src="assets/js/centre-whatsapp.js?v=378"></script>
+<script src="assets/js/hitpay-core.js?v=378"></script>
+<script src="assets/js/centre-online.js?v=378"></script>
 </body>
 </html>

@@ -1751,6 +1751,11 @@ html[data-theme="dark"] .cw-guide summary{color:var(--accent-ink)}
 html[data-theme="dark"] .cw-body{background:#1E2531;border:1px solid var(--line)}
 html[data-theme="dark"] .cw-t{border-top:1px solid var(--line)}
 html[data-theme="dark"] .cw-t:first-child{border-top:none}
+html[data-theme="dark"] .co-check li{color:var(--muted)}
+html[data-theme="dark"] .co-check li.done{color:var(--accent-ink)}
+html[data-theme="dark"] .co-env input{accent-color:var(--accent)}
+html[data-theme="dark"] .co-row{border-top:1px solid var(--line)}
+html[data-theme="dark"] .co-row:first-child{border-top:none}
 html[data-theme="dark"] .st-out{color:var(--muted)}
 html[data-theme="dark"] .st-lab{color:var(--ink)}
 html[data-theme="dark"] .st-up input[type=text],
