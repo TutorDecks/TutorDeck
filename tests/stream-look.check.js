@@ -5,13 +5,14 @@
 // Wei Lin = TWO subjects "A-Math G3 + Physics G2" (the text encoding, D8), year Sec 3.
 // For every screen (Calendar tile + popover + phone agenda, Planner tile, student profile lessons + weekly slots, Ledger unpaid + records +
 // detail sheet) at 1100 px and 390 px, light and dark: each stream is the SAME .cls-pill (identical computed style), each subject has its own pill,
-// the year appears once in the grey .cls-yr style, nothing scrolls sideways. Screenshots go to the directory given.
+// the year appears once in the grey .cls-yr style (Ledger records: in its own Year column instead, v378), nothing scrolls sideways. Screenshots go to the directory given.
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, ".."), SC = process.argv[2] || null, BASE = process.env.BASE || "http://127.0.0.1:8765/";
 if (SC) fs.mkdirSync(SC, { recursive: true });
 let STUB = fs.readFileSync(path.join(ROOT, "tests/supabase-stub-signed-in.js"), "utf8");
-STUB = STUB.replace("var DATA={", `lessons.forEach(function(l){
+STUB = STUB.replace("var DATA={", `L("s1",wd(dow,0),"12:00","13:00","A-Math",70,false,"scheduled");   // a Wei Lin lesson TODAY, so the phone Day view (yesterday/today/tomorrow) always has both students, whatever weekday the test runs
+  lessons.forEach(function(l){
     if(l.student_id==="s3"&&l.subject==="Math"){ l.stream="G2"; l.level="Sec 2"; }
     if(l.student_id==="s1"){ l.subject="A-Math G3 + Physics G2"; l.level="Sec 3"; }
   });
@@ -121,7 +122,9 @@ async function compare(tag, single, multi, wantYear) {
     if (await rr.count() && await rs.count()) {
       const a = await look(rs), b = await look(rr);
       ok(a.pills.length === 1 && b.pills.length === 2 && new Set([...a.pills, ...b.pills]).size === 1, tag + "Ledger records: one pill vs two, identical style");
-      ok(a.yrs.length === 1 && b.yrs.length === 1 && a.yrs[0] === b.yrs[0], tag + "Ledger records: year once, same grey style");
+      ok(a.yrs.length === 0 && b.yrs.length === 0, tag + "Ledger records: the year is not glued to the subject (own Year column, v378)");
+      const yc = async (r) => (await r.locator('td[data-label="Year"]').textContent()).trim();
+      ok(await yc(rs) === "Sec 2" && await yc(rr) === "Sec 3", tag + "Ledger records: Year column reads Sec 2 / Sec 3");
       await shot(page, file + "-ledger-records");
       await shotEl(rs, file + "-ledger-record-one-subject"); await shotEl(rr, file + "-ledger-record-two-subjects");
       await rr.evaluate((e) => e.click()); await page.waitForTimeout(300);

@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Ledger · TutorDeck</title>
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=377">
+<link rel="stylesheet" href="assets/css/app.css?v=378">
 <script>try{if(localStorage.getItem("td_theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
   .genwrap{display:inline-flex;align-items:stretch}
@@ -72,6 +72,7 @@
     #month-table tbody tr:not(.today-div) td{display:block;border:none;padding:0;font-size:14px;text-align:left}
     #month-table tbody tr:not(.today-div) td::before{display:none}
     #month-table tbody tr:not(.today-div) td[data-label=""],
+    #month-table tbody tr:not(.today-div) td[data-label="Year"],
     #month-table tbody tr:not(.today-div) td[data-label="Subject"],
     #month-table tbody tr:not(.today-div) td[data-label="Stream"],
     #month-table tbody tr:not(.today-div) td.acts{display:none}
@@ -103,6 +104,7 @@
   #month-table tbody tr[data-lid]{cursor:pointer}
   #month-table tbody tr[data-lid]:hover td{background:#FBFAF7}
   #month-table td.acts,#month-table thead th:last-child{display:none}
+  #month-table td[data-label="Year"]{white-space:nowrap}   /* v378: the year has its own column */
   @media(max-width:820px){
     #month-table tbody tr:not(.today-div){margin:0!important;border:none!important;border-bottom:1px solid var(--line)!important;
       border-radius:0!important;box-shadow:none!important;padding:13px 16px!important;background:transparent}
@@ -284,7 +286,7 @@
   .inv-note-btn{all:unset;cursor:pointer;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:2px}
   .inv-note-btn:focus-visible{outline:3px solid rgba(15,118,110,.35);border-radius:4px}
 </style>
-<link rel="stylesheet" href="assets/css/dark.css?v=377">
+<link rel="stylesheet" href="assets/css/dark.css?v=378">
 </head>
 <body>
 <div id="view">
@@ -380,7 +382,7 @@
     </div>
     <div class="empty" id="month-empty" style="display:none"><h3>No lessons this month yet</h3></div>
     <div class="tscroll"><table class="tbl" id="month-table" style="display:none">
-      <thead><tr><th style="width:30px"><input type="checkbox" id="rec-selall" title="Select all"></th><th>Date</th><th>Student</th><th>Subject</th><th>Stream</th><th>Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+      <thead><tr><th style="width:30px"><input type="checkbox" id="rec-selall" title="Select all"></th><th>Date</th><th>Student</th><th>Year</th><th>Subject</th><th>Stream</th><th>Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody id="month-body"></tbody>
     </table></div>
   </div>
@@ -508,11 +510,11 @@
 
 <script src="assets/vendor/supabase-2.118.0.js"></script>
 <script src="assets/js/qrlib.js"></script>
-<script src="assets/js/config.js?v=377"></script>
-<script src="assets/js/supabase.js?v=377"></script>
-<script src="assets/js/stream-core.js?v=377"></script>
-<script src="assets/js/app.js?v=377"></script>
-<script src="assets/js/paynow.js?v=377"></script>
-<script src="assets/js/ledger.js?v=377"></script>
+<script src="assets/js/config.js?v=378"></script>
+<script src="assets/js/supabase.js?v=378"></script>
+<script src="assets/js/stream-core.js?v=378"></script>
+<script src="assets/js/app.js?v=378"></script>
+<script src="assets/js/paynow.js?v=378"></script>
+<script src="assets/js/ledger.js?v=378"></script>
 </body>
 </html>

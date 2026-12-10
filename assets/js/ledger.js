@@ -29,9 +29,10 @@
   function hm(t){return t?t.slice(0,5):"";}
   // Year · Stream · Subject of a lesson row (stream-core.js; old rows that hold "G2" in the text read the same).
   function studentOf(id){ for(var i=0;i<students.length;i++) if(String(students[i].id)===String(id)) return students[i]; return null; }
-  // Records table "Subject" cell: the subject name, with the year in grey after it (the stream has its own column).
-  // Records table: Subject column = the name(s) + the year once in grey; Stream column = the pill(s), same order, same style for one or several subjects.
-  function recSubject(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true}); return h||'<span class="muted">—</span>'; }
+  // Records table: Year column = the lesson's frozen year, else the student's current year (plain text);
+  // Subject column = the name(s) only; Stream column = the pill(s), same order, same style for one or several subjects.
+  function recYear(l){ var y=lp(l).year; return y?esc(y):'<span class="muted">—</span>'; }
+  function recSubject(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{noStream:true,noYear:true}); return h||'<span class="muted">—</span>'; }
   function recStream(l){ var h=TL.streams.classHtml(l,{level:levelById[l.student_id]},{streamOnly:true}); return h||'<span class="muted">—</span>'; }
   function rowSub(l){ return TL.streams.classHtml(l,{level:levelById[l.student_id]},{noYear:true,plain:true}); }   // unpaid list: subject + its own pill
   function lp(l){ return TL.classParts(l,{level:levelById[l.student_id]}); }
@@ -446,7 +447,7 @@
     var today=todayISO();
     var todayInView=period.mode==="all"||today.slice(0,7)===period.y+"-"+pad(period.m+1);
     var hasToday=rows.some(function(l){return l.lesson_date===today;});
-    var divider='<tr class="today-div" id="rec-today"><td colspan="8">Today · '+recDate(today)+'</td></tr>';
+    var divider='<tr class="today-div" id="rec-today"><td colspan="9">Today · '+recDate(today)+'</td></tr>';
     var placed=false;
     body.innerHTML=rows.map(function(l){
       var lead="";
@@ -463,7 +464,7 @@
       var cancelBtn=l.status==="cancelled"
         ? '<button class="tact" data-restore="'+l.id+'">Restore</button>'
         : '<button class="tact warn" data-cancel="'+l.id+'">Cancel</button>';
-      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+recStream(l)+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
+      return lead+'<tr data-lid="'+l.id+'"'+attrs+'><td data-label=""><input type="checkbox" class="lchk" data-rsel="'+l.id+'"'+(selectedRecords[l.id]?" checked":"")+'></td><td data-label="Date">'+recDate(l.lesson_date)+'</td><td class="name" data-label="Student"><a class="snl" href="student?id='+l.student_id+'">'+esc(nameById[l.student_id]||"—")+'</a></td><td data-label="Year">'+recYear(l)+'</td><td data-label="Subject">'+recSubject(l)+'</td><td data-label="Stream">'+recStream(l)+'</td><td data-label="Amount">'+TL.sgd(l.amount)+'</td><td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-edit="'+l.id+'">Edit</button>'+cancelBtn+'<button class="tact del" data-delete="'+l.id+'">Delete</button></td></tr>';
     }).join("")
       // every row is newer than today (or filters hid it) — today belongs at the bottom
