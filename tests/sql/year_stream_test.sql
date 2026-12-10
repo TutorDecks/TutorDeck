@@ -253,7 +253,9 @@ begin
   if n < 5 then raise exception 'FAIL: tutor A sees only % own rows with a stream', n; end if;
   raise notice 'PASS solo tutors: own rows only (read and write), no write into another account, the backup tables and the backfill are closed to signed-in users';
   -- a centre tutor still has NO table access: a centre lesson with a stream stays invisible to them
-  select user_id into centre_tutor from public.memberships where org_id = t.id('centre') and role = 'tutor' and status = 'active' and user_id is not null limit 1;
+  select mm.user_id into centre_tutor from public.memberships mm where mm.org_id = t.id('centre') and mm.role = 'tutor' and mm.status = 'active' and mm.user_id is not null
+    and not exists (select 1 from public.lessons l where l.tutor_id = mm.user_id) and not exists (select 1 from public.recurring_slots r where r.tutor_id = mm.user_id)   -- a tutor with no solo rows of their own (was a random pick: flaky)
+    order by mm.user_id limit 1;
   if centre_tutor is null then raise exception 'FAIL (test setup): no active centre tutor in the chain'; end if;
   insert into public.lessons(id, tutor_id, org_id, student_id, lesson_date, start_time, end_time, subject, rate, amount, status, stream, taught_by)
     select '00000000-0000-0000-0000-0000057d00d1', (select m.user_id from public.memberships m where m.org_id = o.id and m.role = 'owner' limit 1), o.id, (select id from public.students where org_id = o.id limit 1), '2026-05-03', '10:00', '11:00', 'Maths', 55, 55, 'scheduled', 'Core',
