@@ -432,7 +432,7 @@ select pg_temp.settings('tk', '00000000-0000-0000-0000-000000a6000c', '{"timetab
 select pg_temp.mk('KA', '00000000-0000-0000-0000-000000a60105', now() + interval '30 minutes', 'mk', 'tk', 'Pacific/Kiritimati');
 select pg_temp.mk('KB', '00000000-0000-0000-0000-000000a60105', now() + interval '80 minutes', 'mk', 'tk', 'Pacific/Kiritimati');
 select pg_temp.mk('KC', '00000000-0000-0000-0000-000000a60105', now() - interval '30 minutes', 'mk', 'tk', 'Pacific/Kiritimati');
-select t.ok((pg_temp.lk('KA')).lesson_date = (now() at time zone 'Pacific/Kiritimati')::date, 'the test lesson is on the centre''s own calendar day');
+select t.ok((pg_temp.lk('KA')).lesson_date = ((now() + interval '30 minutes') at time zone 'Pacific/Kiritimati')::date, 'the test lesson is on the centre''s own calendar day');   -- the lesson's own moment (30 min from now), so it holds across the centre's midnight too
 select pg_temp.call('00000000-0000-0000-0000-000000a6000d', format('select tutor_postpone_lesson(%L, (now() at time zone ''Pacific/Kiritimati'')::date + 5, ''10:00''::time, ''zone test'')', t.id('KA'))) as ka \gset
 select pg_temp.call('00000000-0000-0000-0000-000000a6000d', format('select tutor_postpone_lesson(%L, (now() at time zone ''Pacific/Kiritimati'')::date + 5, ''10:00''::time, ''zone test'')', t.id('KB'))) as kb \gset
 select pg_temp.call('00000000-0000-0000-0000-000000a6000d', format('select tutor_postpone_lesson(%L, (now() at time zone ''Pacific/Kiritimati'')::date + 5, ''10:00''::time, ''zone test'')', t.id('KC'))) as kc \gset
