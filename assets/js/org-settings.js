@@ -281,7 +281,7 @@
         o("hitpay", "HitPay — your own account, “Pay now” link"),
         o("stripe", "Stripe — your own account, “Pay now” link")],
         soonOptions: ["stripe"],
-        help: "Cash, bank transfer and cheque can always be recorded by hand. Money always goes straight to your account. HitPay: connect your own HitPay account under Money > Online pay (the owner does this once); families then get a Pay online button on their invoice." },
+        help: "Cash, bank transfer and cheque can always be recorded by hand. Money always goes straight to your account. HitPay: connect your own HitPay account under Money > Online pay (the owner does this once; the same page compares paying online with the PayNow QR). HitPay charges its fee to the centre, TutorDeck takes no cut; families then get a Pay online button on their invoice." },
       { path: "payments.paynow.type", keywords: ["qr", "uen", "mobile", "phone"], label: "PayNow to", type: "select", options: [o("uen", "UEN"), o("mobile", "Mobile number")] },
       { path: "payments.paynow.id", keywords: ["qr", "uen", "mobile number", "phone number", "where parents pay"], label: "PayNow UEN or number", type: "text" },
       // T34: statement matching is built for the custom column mapping. DBS/POSB, OCBC and UOB stay "coming soon" until each has been checked against a real

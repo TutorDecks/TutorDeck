@@ -87,6 +87,19 @@
   // A saved-secret input: reject obvious mistakes before the value even leaves the page (the server and HitPay check the rest)
   function secretLooksRight(v) { return typeof v === "string" && v.length >= 8 && v.length <= 600 && !/\s/.test(v); }
 
-  return { ENVIRONMENTS: ENVIRONMENTS, ENV_LABEL: ENV_LABEL, METHOD_LABEL: METHOD_LABEL, SECRETS: SECRETS, ERRORS: ERRORS, environmentAllowed: environmentAllowed, centsToAmount: centsToAmount,
+  // "Which way should parents pay?" (owner's request). Honest and short; only what the code and HitPay's docs support. No fee figures: they change, so we link HitPay's own price list.
+  var PRICING_URL = "https://hitpayapp.com/pricing";
+  var COMPARE = {
+    title: "Which way should parents pay?",
+    a: { head: "Pay online with HitPay", good: ["The family pays by PayNow or card in one tap on the invoice page.", "The payment is matched to the invoice and marked paid automatically.", "The invoice shows paid straight away."],
+         bad: ["The centre needs its own HitPay account.", "HitPay charges a processing fee on each payment.", "The money reaches you on HitPay’s payout schedule."] },
+    b: { head: "PayNow QR, straight to your own account", good: ["The family scans the PayNow QR on the invoice page (the page opens from the link in the invoice email or WhatsApp message) and pays into the centre’s own account.", "No gateway fee. The money goes straight to the centre."],
+         bad: ["It is not matched automatically: someone at the centre marks each invoice paid after seeing the transfer in the bank, or uploads the bank statement in Money > Statements (the bank-statement match is still being built)."] },
+    fee: "Any HitPay fee is charged by HitPay to the centre (passing it on to families is not available yet). TutorDeck takes no cut of it.",
+    both: "You can use both: when HitPay is on, the invoice page shows Pay online first and the PayNow QR below it. Pay online is a choice per centre (and you can leave it off).",
+    price: "See HitPay’s own price list for the current fees."
+  };
+
+  return { PRICING_URL: PRICING_URL, COMPARE: COMPARE, ENVIRONMENTS: ENVIRONMENTS, ENV_LABEL: ENV_LABEL, METHOD_LABEL: METHOD_LABEL, SECRETS: SECRETS, ERRORS: ERRORS, environmentAllowed: environmentAllowed, centsToAmount: centsToAmount,
            amountToCents: amountToCents, webhookUrl: webhookUrl, purposeText: purposeText, errorText: errorText, whyNot: whyNot, statusWord: statusWord, checklist: checklist, secretLooksRight: secretLooksRight };
 });

@@ -30,7 +30,7 @@
 
   // ---------------------------------------------------------------- the frame
   function frame() {
-    $("cm-online").innerHTML = '<div class="card cm-sum" id="co-sum"><div class="cm-sum-s">Loading…</div></div><div id="co-conn"></div><div id="co-list"></div>';
+    $("cm-online").innerHTML = '<div class="card cm-sum" id="co-sum"><div class="cm-sum-s">Loading…</div></div><div id="co-compare"></div><div id="co-conn"></div><div id="co-list"></div>';
     $("co-conn").addEventListener("click", onConn);
     $("co-list").addEventListener("click", function (e) { var b = e.target.closest("[data-resolve]"); if (b) resolve(b.dataset.resolve, b); });
     $("co-conn").addEventListener("change", function (e) { if (e.target.name === "co-env") setEnv(e.target.value); });
@@ -49,6 +49,14 @@
     var k = c.counts || {};
     h += '<p class="cm-note">Waiting for a family: <b>' + (k.pending || 0) + '</b> · Paid online: <b>' + (k.completed || 0) + '</b> · Need a person: <b>' + (k.needs_attention || 0) + '</b></p>';
     $("co-sum").innerHTML = h;
+  }
+
+  // ---------------------------------------------------------------- which way should parents pay? (plain and honest; no fee figures, HitPay's own price list is linked)
+  function drawCompare() {
+    var K = H.COMPARE, li = function (a, cls) { return a.map(function (x) { return '<li class="' + cls + '">' + esc(x) + '</li>'; }).join(""); };
+    var col = function (o) { return '<div class="co-way"><b>' + esc(o.head) + '</b><ul class="co-ul">' + li(o.good, "yes") + li(o.bad, "no") + '</ul></div>'; };
+    $("co-compare").innerHTML = '<section class="cm-sec"><h2 class="cm-h">' + esc(K.title) + '</h2><div class="card cm-block"><div class="co-ways">' + col(K.a) + col(K.b) + '</div>' +
+      '<p class="cm-note">' + esc(K.fee) + ' ' + esc(K.both) + ' ' + esc(K.price) + ' <a href="' + esc(H.PRICING_URL) + '" target="_blank" rel="noopener noreferrer">HitPay pricing</a></p></div></section>';
   }
 
   // ---------------------------------------------------------------- connect your own account
@@ -181,7 +189,7 @@
     if (all[0].error) return fail(all[0].error);
     conn = all[0].data; list = all[1].data || { rows: [], events: [] };
     if (!conn || typeof conn !== "object") { $("cm-online").innerHTML = '<div class="card cm-block"><h2 class="cm-h2">Couldn’t load Online pay</h2><p class="cm-note">Refresh the page and try again.</p></div>'; return; }
-    drawSummary(); drawConn(); drawList();
+    drawSummary(); drawCompare(); drawConn(); drawList();
     if (msg) say(msg, false);
   }
   function fail(err) {

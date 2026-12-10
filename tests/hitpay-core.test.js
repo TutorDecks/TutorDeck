@@ -164,3 +164,15 @@ test("the migration is safe for Supabase's API layer (no DELETE or UPDATE withou
   assert.ok(/centre_record_payment\(p_org, null, 'other'/.test(MIG), "it CALLS the existing function");
   assert.ok(!/insert into centre_payments/i.test(MIG) && !/insert into centre_payment_allocations/i.test(MIG), "it never writes the payment rows itself");
 });
+
+test("the 'Which way should parents pay?' card: both ways are described, the fee sentence and the pricing link are there, and NO fee figure is hard-coded", () => {
+  const K = H.COMPARE, all = JSON.stringify(K) + " " + fs.readFileSync(require.resolve("../assets/js/centre-online.js"), "utf8").split("drawCompare")[1].slice(0, 1500);
+  assert.equal(K.title, "Which way should parents pay?");
+  assert.ok(K.a.good.length === 3 && K.a.bad.length === 3 && K.b.good.length >= 2 && K.b.bad.length >= 1);
+  assert.match(K.a.bad.join(" "), /own HitPay account/); assert.match(K.a.bad.join(" "), /processing fee/); assert.match(K.a.bad.join(" "), /payout schedule/);
+  assert.match(K.b.good.join(" "), /PayNow QR/); assert.match(K.b.good.join(" "), /No gateway fee/); assert.match(K.b.bad.join(" "), /not matched automatically/);
+  assert.match(K.fee, /charged by HitPay to the centre/); assert.match(K.fee, /TutorDeck takes no cut/); assert.match(K.both, /use both/);
+  assert.equal(H.PRICING_URL, "https://hitpayapp.com/pricing"); assert.match(all, /HitPay pricing/);
+  assert.ok(!/\d+(\.\d+)?\s*%|S\$\s*\d|\$\s*\d|\d+\s*cents?\b/i.test(JSON.stringify(K).replace(H.PRICING_URL, "")), "no percentage or amount in the card text");
+  assert.ok(!/%/.test(all.replace(/%[sd]/g, "")), "no percent sign in the card code");
+});
