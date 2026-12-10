@@ -1,5 +1,5 @@
-/* v376 */
-/* v376 */
+/* v377 */
+/* v377 */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 /* =====================================================================
    TutorDeck — house style (v150)
@@ -907,6 +907,8 @@ html.is-offline .btn-primary,html.is-offline .btn-gold,html.is-offline .cp-btn.p
 .cls-pill{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-size:.86em;font-weight:700;line-height:1.45;vertical-align:baseline}
 .cls-yr{color:var(--muted);font-weight:500}
 .cls-sub{font-weight:700}
+.cls-sep{color:var(--muted)}
+.cls-one{display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline}   /* one subject + its own pill never split across lines; several wrap between subjects */
 .ns-group{border:1px solid var(--line);border-radius:10px;padding:10px 12px 2px;margin-bottom:10px}
 .ns-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .ns-head b{font-size:14px;color:var(--ink)}

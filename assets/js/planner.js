@@ -10,8 +10,7 @@
   function studentOf(id){for(var i=0;i<allStudents.length;i++)if(String(allStudents[i].id)===String(id))return allStudents[i];return null;}
   // Planner tile line, as HTML: Subject, a stream pill, the year in grey (the student's year when the slot holds none).
   function slotSub(s){
-    var p=TL.classParts(s,studentOf(s.student_id));
-    return [p.subject?esc(p.subject):"",p.stream?'<span class="cls-pill">'+esc(p.stream)+'</span>':"",p.year?'<span class="cls-yr">'+esc(p.year)+'</span>':""].filter(Boolean).join(" ");
+    return TL.streams.classHtml(s,studentOf(s.student_id),{plain:true,phone:!!(window.matchMedia&&window.matchMedia("(max-width:820px)").matches)});
   }
   function nameOf(id){for(var i=0;i<allStudents.length;i++)if(allStudents[i].id===id)return allStudents[i].name;return "—";}
   // Household key = normalised phone (matches ledger.js/calendar.js): same number → same household.

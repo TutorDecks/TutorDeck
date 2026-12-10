@@ -264,3 +264,69 @@ test("Google Calendar text: 'Year:' and 'Stream:' lines, title 'name · Subject 
   const plain = G.gEvent(Object.assign({ subject: "English", level: null }, base), { names: { 7: "Ann" }, locs: {}, owner: "o" });
   assert.equal(plain.summary, "Ann · English"); assert.ok(!/Stream|Year/.test(plain.description));
 });
+
+// ------------------------------------------------------------------------------------------------ one look for 1 and 2+ subjects
+// Owner feedback: a student with several subjects must look like one with a single subject: each subject followed by its OWN
+// stream pill, the year once in grey. classHtml is the one builder every screen uses.
+const H = (row, st, o) => S.classHtml(row, st === undefined ? stu : st, o);
+const PILL = (t) => `<span class="cls-pill">${t}</span>`, ONE = (n, p) => `<span class="cls-one"><span class="cls-sub">${n}</span>${p ? " " + PILL(p) : ""}</span>`, YR = (y) => `<span class="cls-yr">${y}</span>`;
+const one = { subject: "Maths", stream: "G2" }, two = { subject: "A-Math G3 + Physics G2" };
+test("markup: one subject = name + its pill + year once; two subjects = the same pieces twice, year still once", () => {
+  assert.equal(H(one), ONE("Maths", "G2") + " " + YR("Sec 2"));
+  assert.equal(H(two, { level: "Sec 4" }), ONE("A-Math", "G3") + " " + ONE("Physics", "G2") + " " + YR("Sec 4"));
+  assert.equal((H(two).match(/cls-yr/g) || []).length, 1);
+});
+test("markup: every pill is the same element, in the same class, for one and for several subjects", () => {
+  const pills = (h) => h.match(/<span class="cls-pill">[^<]*<\/span>/g);
+  assert.deepStrictEqual(pills(H(one)), [PILL("G2")]);
+  assert.deepStrictEqual(pills(H(two)), [PILL("G3"), PILL("G2")]);
+  assert.ok(!/G3 \+|\+/.test(H(two).replace(/<[^>]*>/g, "")), "no '+ ' text encoding leaks into the display");
+});
+test("markup: a subject with no stream has no pill; a mixed pair keeps each pill with its own subject", () => {
+  assert.equal(H({ subject: "English" }), ONE("English", "") + " " + YR("Sec 2"));
+  assert.equal(H({ subject: "A-Math G3 + English" }), ONE("A-Math", "G3") + " " + ONE("English", "") + " " + YR("Sec 2"));
+});
+test("markup: old rows (stream inside the subject or the level box) look the same as migrated ones, for one and for several", () => {
+  assert.equal(H({ subject: "Maths G2" }), H(one));
+  assert.equal(H({ subject: "Maths", level: "G2" }), H(one));
+  assert.equal(H({ subject: "Maths", stream: "G2", level: "Sec 2" }), H(one));
+});
+test("markup phone: the year is short (S2), pills unchanged, one and several alike", () => {
+  assert.equal(H(one, undefined, { phone: true }), ONE("Maths", "G2") + " " + YR("S2"));
+  assert.equal(H(two, { level: "Sec 4" }, { phone: true }), ONE("A-Math", "G3") + " " + ONE("Physics", "G2") + " " + YR("S4"));
+});
+test("markup options: noYear, plain, noStream and streamOnly (records table columns)", () => {
+  assert.ok(!/cls-yr/.test(H(two, undefined, { noYear: true })));
+  assert.match(H(one, undefined, { plain: true }), /cls-nm/);
+  assert.equal(H(two, undefined, { noStream: true, noYear: true }), '<span class="cls-one"><span class="cls-sub">A-Math</span></span><span class="cls-sep">,</span> <span class="cls-one"><span class="cls-sub">Physics</span></span>');
+  assert.equal(H(one, undefined, { streamOnly: true }), PILL("G2"));
+  assert.equal(H(two, undefined, { streamOnly: true }), PILL("G3") + " " + PILL("G2"));
+  assert.equal(H({ subject: "A-Math G3 + English" }, undefined, { streamOnly: true }), PILL("G3") + ' <span class="muted">—</span>');
+});
+test("markup escapes the tutor's own words", () => {
+  assert.ok(!/<img/.test(H({ subject: "<img src=x onerror=1>", stream: "G2" })));
+  assert.match(H({ subject: "Maths", stream: "A&B" }), /A&amp;B/);
+});
+test("text labels for 1 and 2+ subjects: long / short / phone, stream kept, year dropped first on a phone", () => {
+  assert.equal(L(one, stu, "long"), "Sec 2 · G2 · Maths");
+  assert.equal(L(two, { level: "Sec 4" }, "long"), "Sec 4 · A-Math G3 + Physics G2");
+  assert.equal(L(one, stu, "short"), "S2 · G2 · Maths");
+  assert.equal(L(two, { level: "Sec 4" }, "short"), "S4 · A-Math G3 + Physics G2");
+  assert.equal(L(one, stu, "phone"), "S2 · G2 · Maths");
+  assert.equal(L(two, { level: "Sec 4" }, "phone", { max: 40 }), "S4 · A-Math G3 + Physics G2");
+  assert.equal(L(two, { level: "Sec 4" }, "phone", { max: 26 }), "A-Math G3 + Physics G2");     // year dropped first, both streams stay
+});
+test("invoice line and Google Calendar title stay as decided (D1): the display change does not touch them", () => {
+  assert.equal(S.invoiceLine([{ subject: "Maths", stream: "G2" }], stu), "Maths G2 · Sec 2");
+  assert.equal(S.invoiceLine([{ subject: "A-Math G2 + E-Math G3" }], { level: "Sec 4" }), "A-Math G2, E-Math G3 · Sec 4");
+  const G = require("../assets/js/gcal-core.js"), ctx = { names: { 7: "Ann" }, locs: {}, levels: { 7: "Sec 4" }, owner: "o" };
+  const base = { id: 1, student_id: 7, lesson_date: "2026-12-07", start_time: "16:00:00", end_time: "17:00:00", amount: 50, paid: false, status: "scheduled" };
+  assert.equal(G.gEvent(Object.assign({ subject: "A-Math G3 + Physics G2" }, base), ctx).summary, "Ann · A-Math G3 + Physics G2");
+});
+test("every screen that shows a class uses classHtml (no hand-built pill markup left)", () => {
+  for (const f of ["calendar.js", "planner.js", "ledger.js", "student.js"]) {
+    const src = read("assets/js/" + f);
+    assert.match(src, /classHtml/, f);
+    assert.ok(!/class="cls-pill"/.test(src), f + " builds its own pill");
+  }
+});

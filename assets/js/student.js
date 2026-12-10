@@ -139,7 +139,7 @@
         ?'<span class="kind-tag">cancelled</span>'+(l.amount>0?(l.paid?' <span class="badge paid">Paid</span>':' <span class="badge owed">Unpaid</span>'):'')
         :(l.status==="scheduled"?'<span class="kind-tag">scheduled</span>':(l.paid?'<span class="badge paid">Paid</span>':(TL.noCharge(l)?'<span class="badge nocharge">No charge'+(l.charge_note?' · '+esc(l.charge_note):'')+'</span>':'<span class="badge owed">Unpaid</span>')));
       return '<tr data-lid="'+l.id+'"><td data-label="Date">'+prettyDate(l.lesson_date)+'</td>'+
-        '<td data-label="Subject">'+(TL.classLabel(l,student,"auto")?esc(TL.classLabel(l,student,"auto")):'<span class="muted">—</span>')+'</td>'+
+        '<td data-label="Subject">'+(lessonHtml(l)||'<span class="muted">—</span>')+'</td>'+
         '<td data-label="Amount">'+TL.sgd(l.amount)+'</td>'+
         '<td data-label="Status">'+badge+'</td>'+
         '<td class="acts"><button class="tact" data-led="'+l.id+'">Edit</button></td></tr>';
@@ -186,7 +186,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes recorded</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span></div>'+bits+'</div>';
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotHtml(l)?' · '+slotHtml(l):"")+'</span></div>'+bits+'</div>';
     }).join("")+'</div>';
   }
 
@@ -207,7 +207,10 @@
     el.innerHTML=u.sort().map(function(n){return '<option value="'+String(n).replace(/"/g,"&quot;")+'">';}).join("");
   }
   // Weekly slot line: "Maths G2" (the Year is in the header). Old slots that hold "G2" in level or subject read the same.
-  function slotLine(s){ var p=TL.classParts(s,student); return [p.subject,p.stream].filter(Boolean).join(" "); }
+  // The same look for one or several subjects: each subject followed by its own stream pill. slotHtml leaves the year out
+  // (the header already shows it); lessonHtml (lesson table) adds it once in grey, short on a phone.
+  function slotHtml(s){ return TL.streams.classHtml(s,student,{noYear:true,plain:true}); }
+  function lessonHtml(l){ return TL.streams.classHtml(l,student,{phone:!!(window.matchMedia&&window.matchMedia("(max-width:820px)").matches)}); }
   function openLesson(id){
     var l=lessons.filter(function(x){return x.id===id;})[0];if(!l)return;
     lessonId=id;
@@ -292,7 +295,7 @@
       var has=l.topics||l.homework||l.remarks,bits="";
       bits=noteBits(l);
       if(!has)bits='<div class="nempty">No notes yet</div>';
-      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotLine(l)?' · '+esc(slotLine(l)):"")+'</span>'+
+      return '<div class="nrow"><div class="nhead"><span class="nd">'+prettyDate(l.lesson_date)+(slotHtml(l)?' · '+slotHtml(l):"")+'</span>'+
         '<button class="tact" data-note="'+l.id+'">'+(has?"Edit":"Add notes")+'</button></div>'+bits+'</div>';
     }).join("")+'</div>';
     $("p-notes").querySelectorAll("[data-note]").forEach(function(b){b.addEventListener("click",function(){openNotes(b.dataset.note);});});
@@ -330,7 +333,7 @@
     var rows=slots.map(function(s){
       return '<div class="slotline">'+
         '<span class="slt">'+DOW[s.weekday]+" "+hhmm(s.start_time)+"–"+hhmm(s.end_time)+'</span>'+
-        '<span class="slsub">'+esc(slotLine(s))+'</span>'+
+        '<span class="slsub">'+slotHtml(s)+'</span>'+
         '<span class="slc">'+TL.sgd(TL.amount(s.rate,hhmm(s.start_time),hhmm(s.end_time)))+'</span></div>';
     }).join("");
     $("p-slots").innerHTML='<div class="slotwrap">'+rows+link+'</div>';
