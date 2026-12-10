@@ -311,6 +311,14 @@ if [ "$FDEFS_BEFORE_STD3" != "$(fdefs)" ]; then echo "FAIL: undoing std3_centre 
 echo "PASS undoing std3_centre puts every function back exactly"
 $P -f db/migration_std3_centre_down.sql                     # safe to run twice
 $P -f db/migration_std3_centre.sql                          # and again: the shipped state
+FDEFS_BEFORE_OR=$(fdefs)
+$P -f db/migration_owner_revenue.sql                    # OWNER REVENUE: the owner-only revenue chart (one read-only function), after b14_fix
+$P -f db/migration_owner_revenue.sql                    # safe to run twice
+psql -qAt -v ON_ERROR_STOP=1 -d $DB -f tests/sql/owner_revenue_test.sql
+$P -f db/migration_owner_revenue_down.sql
+$P -f db/migration_owner_revenue_down.sql               # safe to run twice
+if [ "$FDEFS_BEFORE_OR" != "$(fdefs)" ]; then echo "FAIL: undoing owner_revenue did not put every function back exactly"; exit 1; fi
+echo "PASS undoing owner_revenue puts every function back exactly"
 # whole bundle-9 chain undone in reverse: the state before b8_fix must come back exactly
 $P -f db/migration_std3_centre_down.sql
 $P -f db/migration_year_stream_down.sql

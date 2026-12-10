@@ -1,6 +1,6 @@
 -- =====================================================================================================
 -- TutorDeck — LIVE UNDO PACK (go-live runbook, GOLIVE-1).   For the LIVE project only, ONLY when the runbook's rollback decision tree says so.
--- Puts the database back to the pre-organisation baseline by running the 59 undo files in REVERSE order, in ONE transaction (all or nothing).
+-- Puts the database back to the pre-organisation baseline by running the 60 undo files in REVERSE order, in ONE transaction (all or nothing).
 -- Every student, lesson, slot, invoice, exam and material row stays (the post-check proves the counts are unchanged); everything the migrations added goes:
 -- organisations, memberships, settings, plans, the audit log, households, subscriptions, and every row created in them since the migration night.
 -- It REFUSES if a centre exists or a Stripe customer is recorded (undoing would destroy real centre / billing data: use the backup instead), and on DEV.
@@ -19,7 +19,11 @@ select 'students' as t, count(*) as n from public.students union all select 'rec
 union all select 'lessons', count(*) from public.lessons union all select 'invoices', count(*) from public.invoices
 union all select 'exams', count(*) from public.exams union all select 'materials', count(*) from public.materials union all select 'profiles', count(*) from public.profiles;
 
--- ### UNDO 1 of 59 — db/migration_std3_centre_down.sql
+-- ### UNDO 1 of 60 — db/migration_owner_revenue_down.sql
+-- Undo of migration_owner_revenue.sql: drops the one function it added. Safe to run twice.
+drop function if exists public.centre_owner_revenue(uuid, date);
+
+-- ### UNDO 2 of 60 — db/migration_std3_centre_down.sql
 -- STD3 (branch claude/std3-centre-sync): Year · Stream · Subject for tuition CENTRES. UNDO: puts every function back exactly as year_stream's chain left it.
 -- Run on DEV with docs/orchestrator/dev-apply-pack-std3.sql; the LIVE pack carries it too (nothing on LIVE reads it until the centre migrations are there).
 --
@@ -1525,7 +1529,7 @@ drop function if exists public.std3_year(text);
 drop function if exists public.std3_stream_in(uuid, date, text);
 drop function if exists public.std3_stream(text);
 
--- ### UNDO 2 of 59 — db/migration_year_stream_down.sql
+-- ### UNDO 3 of 60 — db/migration_year_stream_down.sql
 -- Undo of db/migration_year_stream.sql (STD1). Gives every changed row its old subject + level back from the backup; a row edited since (or created by the new screens with a stream)
 -- keeps ALL its text: the stream is folded into the level box ("Sec 2" + "G2" -> "Sec 2 G2"; no level -> "G2"), exactly where the old screens kept it. Then drops the column, the check
 -- and the backup tables. Drops only what the migration created. Safe to run twice and on a database that never had it.
@@ -1552,7 +1556,7 @@ alter table public.lessons         drop column if exists stream;
 drop function if exists public.std_backfill_streams(boolean);
 drop function if exists public.std_split_class(text, text);
 
--- ### UNDO 3 of 59 — db/migration_b14_fix_down.sql
+-- ### UNDO 4 of 60 — db/migration_b14_fix_down.sql
 -- Undo of B14-FIX: hands every replaced function back exactly as b13_fix / b8_fix / family_tools left it, and drops the two functions this migration added. Safe to run twice.
 create or replace function public.tutor_slot_change_do(p_slot uuid, p_from date, p_weekday int, p_start time, p_end time, p_reason text, p_in_notice boolean default false) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1737,7 +1741,7 @@ end $$;
 drop function if exists public.family_set_billing_contacts(uuid, uuid, uuid[]);
 drop function if exists public.tutor_slot_kept(uuid, uuid, date, uuid, text, uuid[]);
 
--- ### UNDO 4 of 59 — db/migration_b13_fix_down.sql
+-- ### UNDO 5 of 60 — db/migration_b13_fix_down.sql
 -- Undo of migration_b13_fix.sql: every replaced function goes back to the version of its previous link; the guard trigger and the helper are dropped.
 -- (The clean-up UPDATE of stale drafts is not undone: a voided draft stays void; run the invoice run again.)
 drop trigger if exists centre_invoice_family_guard on public.centre_invoices;
@@ -2260,7 +2264,7 @@ end $$;
 
 drop function if exists public.family_merge_undo_blocked(uuid, uuid);
 
--- ### UNDO 5 of 59 — db/migration_family_tools_down.sql
+-- ### UNDO 6 of 60 — db/migration_family_tools_down.sql
 -- Undo for migration_family_tools.sql: the family tools go away and the data export catalogue goes back to ux2_export's.
 -- Family credit moves ('family_transfer' rows) are removed (the families' balances go back to what the payments alone made them); merged families stay
 -- merged in the students table (the students and guardians keep the family they were moved to; only the merge marker and the history are dropped).
@@ -2442,7 +2446,7 @@ end $$;
 drop index if exists public.households_merged_into;
 alter table public.households drop column if exists merged_into;
 
--- ### UNDO 6 of 59 — db/migration_leave_centre_down.sql
+-- ### UNDO 7 of 60 — db/migration_leave_centre_down.sql
 -- Undo of migration_leave_centre.sql (T24c.5): puts back the previous settings check, org_invite and data-export catalogue, removes the leave functions, triggers, markers and the
 -- tutor_leaves table. A membership that had ENDED becomes 'disabled' (no access either way: the old status list has no 'ended'); no lesson, pay or money row is touched, and lessons
 -- that were unassigned for a leave simply stay unassigned (staff can reassign them from the Timetable). Safe to run twice.
@@ -2838,7 +2842,7 @@ begin
   alter table public.memberships add constraint memberships_status_check check (status in ('invited', 'active', 'disabled'));
 end $$;
 
--- ### UNDO 7 of 59 — db/migration_tutor_edit_slots_down.sql
+-- ### UNDO 8 of 60 — db/migration_tutor_edit_slots_down.sql
 -- Undo of migration_tutor_edit_slots.sql (T6.5): every replaced function goes back to the version it replaced, and the new functions are dropped.
 -- LOST on undo: waiting / answered requests of the two new kinds (slot_change, slot_stop) are removed with their kind (the old check cannot hold them). What the changes DID stay:
 -- the split slots (old slot stopped, new slot started), moved and cancelled lessons and the audit rows are ordinary data by then. Saved tutor_edit / tutors settings stay in org_settings
@@ -3357,7 +3361,7 @@ begin
   end loop;
 end $$;
 
--- ### UNDO 8 of 59 — db/migration_whatsapp_down.sql
+-- ### UNDO 9 of 60 — db/migration_whatsapp_down.sql
 -- Undo of migration_whatsapp.sql (T41): every replaced function goes back to the version it replaced (the settings validator = b9_fix's, the export catalogue = ux2_export's);
 -- the WhatsApp tables, triggers, functions and the guardians consent columns are dropped. WhatsApp settings already saved stay in org_settings (append-only); the old validator ignores
 -- unknown keys. NOTE: dropping the tables deletes the queue, the log and the stored (encrypted) credentials of every centre: it is for DEV and for the test chain, never for a live centre.
@@ -3652,7 +3656,7 @@ alter table public.guardians drop constraint if exists guardians_whatsapp_source
 alter table public.guardians drop column if exists whatsapp_ok, drop column if exists whatsapp_ok_by, drop column if exists whatsapp_ok_at, drop column if exists whatsapp_ok_source,
   drop column if exists whatsapp_status, drop column if exists whatsapp_bad_at;
 
--- ### UNDO 9 of 59 — db/migration_b10_fix_down.sql
+-- ### UNDO 10 of 60 — db/migration_b10_fix_down.sql
 -- Undo of migration_b10_fix.sql: Statements "Which family paid?" (bundle 9 round 3, finding 1). The suggested invoices of a bank line carried no family, so the screen
 -- org_notice_tidy is dropped.
 -- stmt_queue goes back to the version in migration_statement_matching.sql.
@@ -3695,7 +3699,7 @@ end $$;
 
 drop function if exists public.org_notice_tidy(uuid);
 
--- ### UNDO 10 of 59 — db/migration_ux2_export_down.sql
+-- ### UNDO 11 of 60 — db/migration_ux2_export_down.sql
 -- Undo for migration_ux2_export.sql: puts the catalogue of migration_org_export.sql back (audit_log included again).
 
 create or replace function public.org_export_catalog()
@@ -3810,7 +3814,7 @@ language sql immutable set search_path = public as $$
   ) v(tbl, mode, org_col, key_col, key_type, filter, cols, reason)
 $$;
 
--- ### UNDO 11 of 59 — db/migration_b9_fix_down.sql
+-- ### UNDO 12 of 60 — db/migration_b9_fix_down.sql
 -- Undo of migration_b9_fix.sql: every replaced function goes back to the version it replaced; the new functions are dropped. No data is touched.
 -- (A saved billing.deposit.refund_started_by stays in org_settings rows, which are append-only; the old validator ignores unknown keys inside "deposit".)
 
@@ -4268,7 +4272,7 @@ drop function if exists public.centre_deposit_start_words(text);
 drop function if exists public.centre_money_access(uuid);
 drop function if exists public.staff_past_lessons_enabled(uuid);
 
--- ### UNDO 12 of 59 — db/migration_b9_set_down.sql
+-- ### UNDO 13 of 60 — db/migration_b9_set_down.sql
 -- Undo of migration_b9_set.sql: the three functions go back to the versions they replaced (settings as of the 1st of the invoice month).
 
 create or replace function public.centre_invoice_run_rows(p_org uuid, p_month date, p_today date)
@@ -4465,7 +4469,7 @@ begin
                             'review_before_sending', review, 'invoices', made, 'deposits', n_dep, 'deposits_issued', n_dep_issued, 'deposit_invoices', dmade);
 end $$;
 
--- ### UNDO 13 of 59 — db/migration_b8_fix_down.sql
+-- ### UNDO 14 of 60 — db/migration_b8_fix_down.sql
 -- Undo of migration_b8_fix.sql: every function goes back to the version it replaced.
 
 create or replace function public.credit_consider(l lessons) returns void
@@ -4586,7 +4590,7 @@ begin
   return res;
 end $$;
 
--- ### UNDO 14 of 59 — db/migration_org_export_down.sql
+-- ### UNDO 15 of 60 — db/migration_org_export_down.sql
 -- Undo for migration_org_export.sql. It only added functions, so this only drops them.
 -- Audit rows written by exports ("org_export_started" / "org_export_finished" / "org_export_payout_full") stay: the audit log is append-only.
 drop function if exists public.org_export_finish(uuid, bigint, jsonb);
@@ -4599,7 +4603,7 @@ drop function if exists public.org_export_catalog();
 drop function if exists public.org_export_scrub(jsonb);
 drop function if exists public.org_export_secret_keys();
 
--- ### UNDO 15 of 59 — db/migration_tutor_own_pay_down.sql
+-- ### UNDO 16 of 60 — db/migration_tutor_own_pay_down.sql
 -- Undo of migration_tutor_own_pay.sql (T4 S7b): removes the four tutor-facing pay functions and the internal helper, and puts back the settings check
 -- from migration_centre_credit_undo.sql (a saved tutor_pay.tutors_see_own_pay stays in org_settings, which is append-only, and is simply no longer
 -- checked or read). Changes no data. Safe to run twice.
@@ -4630,7 +4634,7 @@ begin
 end $$;
 revoke all on function public.org_validate_settings(uuid, jsonb) from public, anon, authenticated;
 
--- ### UNDO 16 of 59 — db/migration_past_lessons_down.sql
+-- ### UNDO 17 of 60 — db/migration_past_lessons_down.sql
 -- Undo of migration_past_lessons.sql: the four functions and their helpers go; the settings validator goes back to tutor_moves' version
 -- (a saved backfill_allowed_days key is then simply never read: settings rows are append-only and are not touched).
 drop function if exists public.staff_add_past_lessons(uuid, uuid, uuid, jsonb, text, boolean, text, boolean, boolean);
@@ -4787,7 +4791,7 @@ begin
     raise exception 'A request must wait 1-90 days for an answer'; end if;
 end $$;
 
--- ### UNDO 17 of 59 — db/migration_tutor_link_propose_down.sql
+-- ### UNDO 18 of 60 — db/migration_tutor_link_propose_down.sql
 -- Undo of migration_tutor_link_propose.sql (T6 steps 5 + 6): the request table and its functions, the link function, and the step 3 / 4 versions of everything the step reshaped.
 -- LOST on undo: the waiting and answered REQUESTS (the table goes) and the per-LESSON links (the column goes; the students' own links stay). Changes that were already APPROVED stay
 -- (they are ordinary lessons and slots by then). Audit rows stay (append-only). A centre whose setting is tutors_propose simply gets the old "not built yet" refusal from the old functions.
@@ -5269,7 +5273,7 @@ begin
                             'tutors', tutors, 'branches', branches, 'students', studs, 'students_more', n_studs > 300, 'rows', rows);
 end $$;
 
--- ### UNDO 18 of 59 — db/migration_makeup_credits_down.sql
+-- ### UNDO 19 of 60 — db/migration_makeup_credits_down.sql
 -- =====================================================================================================
 -- UNDO for migration_makeup_credits.sql (T18 step 4). Safe to run twice. Every credit, event and make-up link is removed; the make-up LESSONS themselves stay
 -- as ordinary one-off lessons (a free one keeps its amount of 0 and, with the flag gone, would be billed at rate x hours: remove or price them first if any exist).
@@ -5528,7 +5532,7 @@ begin
    where ci.org_id = p_org and ci.kind = 'lesson' and ci.status = 'draft' and ci.period_start = ms;
 end $$;
 
--- ### UNDO 19 of 59 — db/migration_invoice_email_down.sql
+-- ### UNDO 20 of 60 — db/migration_invoice_email_down.sql
 -- Undo db/migration_invoice_email.sql (T7.3): the queue, the send log, the billing-contact flag, the automatic queuing and the email options in the settings validator.
 -- Anything already emailed stays emailed (Brevo has it); what the platform remembers about it goes. The settings validator goes back to the migration_tutor_moves.sql one.
 -- Run this BEFORE undoing tutor_moves (the order is the reverse of the apply order).
@@ -5648,7 +5652,7 @@ begin
   end if;
 end $$;
 
--- ### UNDO 20 of 59 — db/migration_statement_matching_down.sql
+-- ### UNDO 21 of 60 — db/migration_statement_matching_down.sql
 -- Undo of migration_statement_matching.sql (T34 M0-M2): removes bank statement matching.
 -- DESTRUCTIVE: the statement tables are dropped (imported lines still waiting, match records, payer links, saved mappings, batch history). Money is NOT touched:
 -- every payment a match created stays (it is an ordinary centre payment), only the link from the payment back to its bank line is lost.
@@ -5695,7 +5699,7 @@ begin
   end if;
 end $$;
 
--- ### UNDO 21 of 59 — db/migration_centre_tutor_pay_down.sql
+-- ### UNDO 22 of 60 — db/migration_centre_tutor_pay_down.sql
 -- Undo of migration_centre_tutor_pay.sql (T4 S7): removes the tutor-pay functions and the three tables (rates, adjustments, pay records).
 -- THIS DELETES the centre's rate history, bonuses/deductions and "paid" records. Take a backup first if any centre has used it.
 -- Not run on LIVE without the owner's yes. Safe to run twice.
@@ -5722,7 +5726,7 @@ drop function if exists public.tutor_pay_freeze_guard();
 drop function if exists public.tutor_pay_frozen_to(uuid, uuid);
 drop function if exists public.tutor_pay_appendonly();
 
--- ### UNDO 22 of 59 — db/migration_import_down.sql
+-- ### UNDO 23 of 60 — db/migration_import_down.sql
 -- Undo for migration_import.sql (T33 I1): removes the import tables, functions, columns and the billing-start check.
 -- Run it BEFORE migration_org_separation_down.sql (reverse order of the migrations). Imported data (students, families, tutors' invitations,
 -- weekly lessons) is NOT touched: only the bookkeeping that says "this came from an import" goes. The columns the import fills stay (they belong to
@@ -5832,7 +5836,7 @@ begin
   end loop;
 end $$;
 
--- ### UNDO 23 of 59 — db/migration_tutor_own_lessons_down.sql
+-- ### UNDO 24 of 60 — db/migration_tutor_own_lessons_down.sql
 -- Undo of migration_tutor_own_lessons.sql (T6 steps 3 and 4): the new tutor functions and helpers, the new columns, and the step 1 / step 2 versions of the functions it replaced
 -- (tutor_change_block, tutor_my_schedule, tutor_my_slots, staff_tutor_changes) and of the invoice run's row function.
 -- KEPT (real data): lessons and slots a tutor made stay; they simply lose their "made by a tutor" and "price waiting" marks. A lesson that was waiting for its price keeps price
@@ -6151,7 +6155,7 @@ begin
   end loop;
 end $$;
 
--- ### UNDO 24 of 59 — db/migration_b5_fix_down.sql
+-- ### UNDO 25 of 60 — db/migration_b5_fix_down.sql
 -- Undo of migration_b5_fix.sql: puts back the original deposit candidates, slot functions and tutor-changes list. Run the undo chain in reverse order.
 drop function if exists public.centre_deposit_run_why(uuid, date);
 drop function if exists public.staff_save_slot(uuid, uuid, uuid[], int, time, time, uuid, text, numeric);
@@ -6231,7 +6235,7 @@ begin
   return jsonb_build_object('today', today, 'days', 7, 'tell_family', tell, 'rows', rows);
 end $$;
 
--- ### UNDO 25 of 59 — db/migration_tutor_moves_down.sql
+-- ### UNDO 26 of 60 — db/migration_tutor_moves_down.sql
 -- Undo of migration_tutor_moves.sql (T6 step 2): the three tutor functions, the staff list, the new columns, and the previous validator and tutor_my_schedule.
 -- Lessons a tutor moved keep their new date (that is real data); only the "changed by tutor" marks go. Audit rows stay (append-only).
 drop function if exists public.tutor_postpone_lesson(uuid, date, time, text);
@@ -6376,7 +6380,7 @@ alter table public.lessons drop column if exists changed_by_tutor_reason;
 alter table public.lessons drop column if exists changed_from_date;
 alter table public.lessons drop column if exists changed_from_start;
 
--- ### UNDO 26 of 59 — db/migration_slot_changes_down.sql
+-- ### UNDO 27 of 60 — db/migration_slot_changes_down.sql
 -- Undo of migration_slot_changes.sql (T3.9). Run it BEFORE migration_payout_permission_down.sql's chain starts (i.e. first of all the undos).
 -- Puts the earlier staff_slots, staff_save_slot, staff_generate_lessons (62 days) and tutor_my_slots back, drops the new functions and the two columns.
 -- Slots that were given a stop day keep their `active` flag; lessons removed or cancelled by these functions stay removed / cancelled (real data).
@@ -6580,7 +6584,7 @@ drop function if exists public.lesson_change_blocker(uuid);
 alter table public.recurring_slots drop column if exists stopped_from;
 alter table public.recurring_slots drop column if exists starts_on;
 
--- ### UNDO 27 of 59 — db/migration_centre_credit_undo_down.sql
+-- ### UNDO 28 of 60 — db/migration_centre_credit_undo_down.sql
 -- Undo of migration_centre_credit_undo.sql (T4 step S5b): removes Undo for applied credit / deposit, the four-eyes guard and the notices table.
 -- DESTRUCTIVE for the notices (org_notifications is dropped). Money records are NOT touched: if any application was ever undone (ledger rows of kind
 -- 'application_undone', or reversal payments with method family_credit / deposit) the widened ledger checks are KEPT, because narrowing them would
@@ -6660,7 +6664,7 @@ do $$ begin
   end if;
 end $$;
 
--- ### UNDO 28 of 59 — db/migration_centre_late_fees_down.sql
+-- ### UNDO 29 of 60 — db/migration_centre_late_fees_down.sql
 -- Undo of migration_centre_late_fees.sql (T4 S6). Drops the late-fee table and functions and puts the invoice-line check back as the S2 migration made it.
 -- Late-fee DOCUMENTS already issued stay: they are ordinary issued invoices (kind 'late_fee' was allowed from S1) and are immutable. Their lines keep the
 -- fee_kind 'late_fee', so the restored check is added NOT VALID (it still refuses new rows, but doesn't fail on those).
@@ -6688,7 +6692,7 @@ begin
   end if;
 end $$;
 
--- ### UNDO 29 of 59 — db/migration_centre_refunds_down.sql
+-- ### UNDO 30 of 60 — db/migration_centre_refunds_down.sql
 -- Undo of migration_centre_refunds.sql (T4 step S5): drops the refund tables and functions and puts back the S3 centre_refund_family_credit and the S4 centre_revenue_totals.
 -- DESTRUCTIVE: it deletes the refund records (a money record) and the "refund_id" / "request_key" columns on the two ledgers. Only for DEV and the test database;
 -- never on a centre that has real refunds. Run the undo chain in reverse order (this one comes BEFORE migration_centre_deposits_down.sql).
@@ -6787,7 +6791,7 @@ end $$;
 
 grant execute on function public.centre_refund_family_credit(uuid, uuid, bigint, text, text, text), public.centre_revenue_totals(uuid, date, date) to authenticated, service_role;
 
--- ### UNDO 30 of 59 — db/migration_centre_deposits_down.sql
+-- ### UNDO 31 of 60 — db/migration_centre_deposits_down.sql
 -- Undo of migration_centre_deposits.sql (T4 step S4): puts back the S1 / S2 functions it replaced, drops the deposit tables, functions and columns.
 -- DESTRUCTIVE: it deletes the deposit ledger (a money record). Only for DEV and the test database; on a centre that holds real deposits, don't.
 -- If an OPENING invoice exists, the widened checks and the imported_number column are KEPT (they would otherwise destroy an issued invoice); everything else is undone.
@@ -7025,7 +7029,7 @@ begin
            order by case i.status when 'draft' then 0 when 'issued' then 1 else 2 end, coalesce(h.name, st.name), i.id limit 1000) q));
 end $$;
 
--- ### UNDO 31 of 59 — db/migration_payout_permission_down.sql
+-- ### UNDO 32 of 60 — db/migration_payout_permission_down.sql
 -- Undo for migration_payout_permission.sql (run it FIRST, before migration_tutor_payout_down.sql).
 -- Puts org_invite / org_update_member back as migration_org_foundation.sql defines them. A staff member who was given view_payout_details keeps that word in
 -- their permission list, but nothing reads it any more. Audit rows written by reveals stay (append-only, masked values only).
@@ -7063,7 +7067,7 @@ begin
   if owners = 0 then raise exception 'An organisation needs at least one owner'; end if;
 end $$;
 
--- ### UNDO 32 of 59 — db/migration_tutor_payout_down.sql
+-- ### UNDO 33 of 60 — db/migration_tutor_payout_down.sql
 -- Undo for migration_tutor_payout.sql (run it FIRST, before migration_tutor_profile_down.sql).
 -- WARNING: drops every payout detail tutors entered. The audit rows (masked values only) stay, as the audit log is append-only.
 drop function if exists public.tutor_my_payout();
@@ -7076,7 +7080,7 @@ drop function if exists public.td_payout_mask(text);
 drop table if exists public.tutor_payout_details;
 drop function if exists public.tutor_payout_guard();
 
--- ### UNDO 33 of 59 — db/migration_tutor_profile_down.sql
+-- ### UNDO 34 of 60 — db/migration_tutor_profile_down.sql
 -- Undo for migration_tutor_profile.sql (run it FIRST, before migration_org_separation_down.sql).
 -- WARNING: drops the phone numbers tutors entered.
 drop function if exists public.tutor_my_profile();
@@ -7084,7 +7088,7 @@ drop function if exists public.tutor_save_profile(uuid, text, text, boolean);
 alter table public.memberships drop constraint if exists memberships_phone_sg;
 alter table public.memberships drop column if exists phone;
 
--- ### UNDO 34 of 59 — db/migration_centre_billing_start_down.sql
+-- ### UNDO 35 of 60 — db/migration_centre_billing_start_down.sql
 -- Undo of migration_centre_billing_start.sql (run it BEFORE migration_centre_billing_method_down.sql).
 -- WARNING: forgets billing start dates / first-month numbers, and the pilot flag on snapshots (pilot months would then look like normal
 -- months with fee 0). Only run it if no pilot snapshot exists.
@@ -7099,14 +7103,14 @@ alter table public.org_plans drop column if exists billing_start_reason;
 alter table public.org_plans drop column if exists first_month_billable_override;
 alter table public.org_plans drop column if exists billing_starts_on;
 
--- ### UNDO 35 of 59 — db/migration_centre_billing_method_down.sql
+-- ### UNDO 36 of 60 — db/migration_centre_billing_method_down.sql
 -- Undo of migration_centre_billing_method.sql (run it BEFORE migration_fee_050_down.sql / the foundation undo).
 -- WARNING: forgets which centres were switched to 'invoice' (they go back to Stripe billing).
 drop function if exists public.org_set_billing_method(uuid, text);
 alter table public.org_plans drop constraint if exists org_plans_billing_method_check;
 alter table public.org_plans drop column if exists billing_method;
 
--- ### UNDO 36 of 59 — db/migration_fee_050_down.sql
+-- ### UNDO 37 of 60 — db/migration_fee_050_down.sql
 -- Undo of migration_fee_050.sql: back to S$100 + 40c for centres on the 50c default, and the old org_create_centre.
 -- (A centre with a custom price that happens to be exactly S$100 + 50c cannot be told apart and also goes back to 40c.)
 update public.org_plans set per_student_cents = 40 where plan_code = 'centre' and base_cents = 10000 and per_student_cents = 50;
@@ -7127,19 +7131,19 @@ end $$;
 
 drop function if exists public.org_default_centre_plan();
 
--- ### UNDO 37 of 59 — db/migration_invites_down.sql
+-- ### UNDO 38 of 60 — db/migration_invites_down.sql
 -- Undo db/migration_invites.sql: removes the invite-mail log (the audit log keeps its history, it is append-only).
 drop function if exists public.org_invite_mail_status(uuid);
 drop function if exists public.org_invite_mail_reserve(uuid);
 drop table if exists public.org_invite_mail_log;
 
--- ### UNDO 38 of 59 — db/migration_payment_fix_down.sql
+-- ### UNDO 39 of 60 — db/migration_payment_fix_down.sql
 -- Undo for migration_payment_fix.sql: deliberately a no-op.
 -- The migration only replaces the body of centre_record_payment with a corrected copy. The older body fails on Supabase ("DELETE requires a WHERE
 -- clause", SQLSTATE 21000), so putting it back would only bring the bug back. To remove the function altogether run migration_centre_payments_down.sql.
 select 1;
 
--- ### UNDO 39 of 59 — db/migration_centre_payments_down.sql
+-- ### UNDO 40 of 60 — db/migration_centre_payments_down.sql
 -- Undo of migration_centre_payments.sql (T4 step S3): the family credit ledger, the share links and every function that migration added.
 -- Payments, allocations and credit-note documents made through it stay in the S1 tables (they are money records); undo migration_centre_money_down.sql
 -- afterwards to remove those too. Run the undo chain in reverse order.
@@ -7168,7 +7172,7 @@ drop function if exists public.centre_share_audit();
 drop function if exists public.centre_family_credit_guard();
 drop index if exists public.centre_invoices_open;
 
--- ### UNDO 40 of 59 — db/migration_centre_invoice_run_down.sql
+-- ### UNDO 41 of 60 — db/migration_centre_invoice_run_down.sql
 -- Undo of migration_centre_invoice_run.sql (T4 S2). Drops the invoice-run functions, the one-draft index and the two optional line columns.
 -- Drafts and issued invoices already made stay in centre_invoices (they are S1 data); this only removes the S2 code.
 drop function if exists public.centre_invoice_numbering(uuid);
@@ -7192,7 +7196,7 @@ alter table public.centre_invoice_lines drop constraint if exists centre_invoice
 alter table public.centre_invoice_lines drop column if exists fee_kind;
 alter table public.centre_invoice_lines drop column if exists student_id;
 
--- ### UNDO 41 of 59 — db/migration_centre_money_down.sql
+-- ### UNDO 42 of 60 — db/migration_centre_money_down.sql
 -- Undo of migration_centre_money.sql (T4 step S1). Drops the five tables, their triggers and functions, and the one index it added.
 -- ONLY safe while nothing real has been written to these tables (it deletes them). On LIVE there is nothing to lose until S2 ships.
 drop table if exists public.centre_payment_allocations cascade;
@@ -7217,7 +7221,7 @@ drop function if exists public.centre_money_org_guard();
 drop function if exists public.centre_money_deleting(uuid);
 drop index if exists public.lessons_id_org;
 
--- ### UNDO 42 of 59 — db/migration_money_settings_down.sql
+-- ### UNDO 43 of 60 — db/migration_money_settings_down.sql
 -- Undo of migration_money_settings.sql: puts back the validator from migration_org_foundation.sql (search_path pinned, as
 -- migration_function_lockdown.sql leaves it). Settings already saved with the new keys stay in org_settings (append-only) and are simply no longer checked.
 create or replace function public.org_validate_settings(s jsonb) returns void language plpgsql immutable set search_path = public as $$
@@ -7244,12 +7248,12 @@ begin
     raise exception 'Pick at least one way for parents to pay'; end if;
 end $$;
 
--- ### UNDO 43 of 59 — db/migration_tutor_schedule_down.sql
+-- ### UNDO 44 of 60 — db/migration_tutor_schedule_down.sql
 -- Undo of migration_tutor_schedule.sql (T6 step 1). It only added two read-only functions, so this only drops them. Run BEFORE migration_staff_reassign_down.sql.
 drop function if exists public.tutor_my_slots();
 drop function if exists public.tutor_my_schedule(date, date);
 
--- ### UNDO 44 of 59 — db/migration_reassign_link_down.sql
+-- ### UNDO 45 of 60 — db/migration_reassign_link_down.sql
 -- Undo for migration_reassign_link.sql: puts back the earlier staff_reassign_lesson (the old tutor's link always ends when the choice is ticked).
 create or replace function public.staff_reassign_lesson(p_lesson uuid, p_new_tutor uuid, p_mode text, p_reason text default null,
                                                         p_update_links boolean default false) returns jsonb
@@ -7341,7 +7345,7 @@ end $$;
 revoke all on function public.staff_reassign_lesson(uuid, uuid, text, text, boolean) from public, anon;
 grant execute on function public.staff_reassign_lesson(uuid, uuid, text, text, boolean) to authenticated;
 
--- ### UNDO 45 of 59 — db/migration_staff_reassign_down.sql
+-- ### UNDO 46 of 60 — db/migration_staff_reassign_down.sql
 -- Undo of migration_staff_reassign.sql (T3 step 8). Run BEFORE migration_staff_slots_down.sql.
 -- Drops the reassign function, the column (who a lesson was covered for is lost; the audit log keeps the history) and puts the step 7 staff_timetable back.
 drop function if exists public.staff_reassign_lesson(uuid, uuid, text, text, boolean);
@@ -7431,7 +7435,7 @@ end $$;
 revoke all on function public.staff_timetable(uuid, date, date, uuid, uuid, uuid, int, boolean, int) from public, anon;
 grant execute on function public.staff_timetable(uuid, date, date, uuid, uuid, uuid, int, boolean, int) to authenticated;
 
--- ### UNDO 46 of 59 — db/migration_staff_slots_down.sql
+-- ### UNDO 47 of 60 — db/migration_staff_slots_down.sql
 -- Undo of migration_staff_slots.sql (T3 step 7). Run BEFORE migration_staff_timetable_down.sql.
 -- Drops the slot functions, the student_tutors table (its history goes with it: take a copy first if you want it), the new columns and the
 -- guard, and puts the earlier staff_timetable back. Lessons already created from slots stay (they are ordinary lessons).
@@ -7537,11 +7541,11 @@ end $$;
 revoke all on function public.staff_timetable(uuid, date, date, uuid, uuid, uuid, int, boolean, int) from public, anon;
 grant execute on function public.staff_timetable(uuid, date, date, uuid, uuid, uuid, int, boolean, int) to authenticated;
 
--- ### UNDO 47 of 59 — db/migration_staff_timetable_down.sql
+-- ### UNDO 48 of 60 — db/migration_staff_timetable_down.sql
 -- Undo of migration_staff_timetable.sql (T3 step 6). Only drops the function; nothing else was changed.
 drop function if exists public.staff_timetable(uuid, date, date, uuid, uuid, uuid, int, boolean, int);
 
--- ### UNDO 48 of 59 — db/migration_staff_trials_down.sql
+-- ### UNDO 49 of 60 — db/migration_staff_trials_down.sql
 -- Undo of migration_staff_trials.sql (T3 step 5). Drops staff_set_trial and puts staff_lessons back exactly as migration_staff_attendance.sql made it
 -- (no 'trial' filter, no trial count). Trial flags already set stay on the lessons (they are ordinary data); the audit entries stay (append-only).
 drop function if exists public.staff_set_trial(uuid, boolean);
@@ -7607,7 +7611,7 @@ end $$;
 revoke all on function public.staff_lessons(uuid, date, date, uuid, text, int, int) from public, anon;
 grant execute on function public.staff_lessons(uuid, date, date, uuid, text, int, int) to authenticated;
 
--- ### UNDO 49 of 59 — db/migration_staff_charges_down.sql
+-- ### UNDO 50 of 60 — db/migration_staff_charges_down.sql
 -- Undo of migration_staff_charges.sql (T3 step 4). Drops the five new functions and the three helpers; nothing else was changed.
 -- Charges already typed stay on the lessons (they are ordinary compensation values); the audit entries stay too (the log is append-only).
 drop function if exists public.staff_set_charges(uuid[], text, bigint);
@@ -7618,7 +7622,7 @@ drop function if exists public.charge_suggestion_cents(text, text, bigint);
 drop function if exists public.lesson_price_cents(numeric, numeric, time, time);
 drop function if exists public.staff_charges_gate(uuid);
 
--- ### UNDO 50 of 59 — db/migration_staff_attendance_down.sql
+-- ### UNDO 51 of 60 — db/migration_staff_attendance_down.sql
 -- Undo of migration_staff_attendance.sql (T3 step 3). Drops the guard trigger and the four functions; nothing else was changed.
 drop function if exists public.staff_correct_attendance(uuid, text, text);
 drop function if exists public.staff_mark_attendance(uuid, text, text);
@@ -7627,7 +7631,7 @@ drop function if exists public.staff_attendance_gate(uuid, boolean);
 drop trigger if exists lessons_attendance_guard on public.lessons;
 drop function if exists public.lessons_attendance_guard();
 
--- ### UNDO 51 of 59 — db/migration_staff_students_down.sql
+-- ### UNDO 52 of 60 — db/migration_staff_students_down.sql
 -- Undo of migration_staff_students.sql (T3 step 2). Only drops the functions; no table, column or row was changed by the migration.
 -- (Students, households and guardians that staff added stay: they are the centre's data.)
 drop function if exists public.staff_set_student_end(uuid, uuid, date);
@@ -7637,11 +7641,11 @@ drop function if exists public.staff_students(uuid, text, text, int, int);
 drop function if exists public.staff_clean_guardian(jsonb);
 drop function if exists public.staff_students_gate(uuid);
 
--- ### UNDO 52 of 59 — db/migration_staff_home_down.sql
+-- ### UNDO 53 of 60 — db/migration_staff_home_down.sql
 -- Undo of migration_staff_home.sql (T3 step 1). Only drops the function; nothing else was changed.
 drop function if exists public.staff_home(uuid);
 
--- ### UNDO 53 of 59 — db/migration_org_separation_down.sql
+-- ### UNDO 54 of 60 — db/migration_org_separation_down.sql
 -- Undo of migration_org_separation.sql: removes the same-organisation trigger and its function. Nothing else changed.
 do $$
 declare t text;
@@ -7652,7 +7656,7 @@ begin
 end $$;
 drop function if exists public.org_same_org_guard();
 
--- ### UNDO 54 of 59 — db/migration_function_lockdown_down.sql
+-- ### UNDO 55 of 60 — db/migration_function_lockdown_down.sql
 -- Undo for migration_function_lockdown.sql: back to Supabase's default (EXECUTE for anon and authenticated), search_path unpinned.
 -- (Run it BEFORE migration_org_delete_down.sql.)
 alter function public.audit_immutable() reset search_path;
@@ -7674,7 +7678,7 @@ begin
     grant execute on function public.org_active_students(uuid) to public, anon, authenticated, service_role; end if;
 end $$;
 
--- ### UNDO 55 of 59 — db/migration_org_delete_down.sql
+-- ### UNDO 56 of 60 — db/migration_org_delete_down.sql
 -- Undo for migration_org_delete.sql (run it BEFORE migration_billing_down.sql / migration_org_foundation_down.sql).
 -- Puts the append-only guard back exactly as migration_org_foundation.sql made it (no exception for deletion).
 drop trigger if exists org_before_user_delete on auth.users;
@@ -7684,7 +7688,7 @@ drop function if exists public.org_owned_columns();
 create or replace function public.audit_immutable() returns trigger language plpgsql as $$
 begin raise exception '% is append-only', tg_table_name; end $$;
 
--- ### UNDO 56 of 59 — db/migration_tutor_access_down.sql
+-- ### UNDO 57 of 60 — db/migration_tutor_access_down.sql
 -- Undo for migration_tutor_access.sql (run it BEFORE migration_org_delete_down.sql / migration_billing_down.sql / migration_org_foundation_down.sql).
 -- WARNING: drops who-teaches-what, session ids, attendance stamps and the remarks timestamp entered since.
 drop trigger if exists lessons_taught_by_guard on public.lessons;
@@ -7702,7 +7706,7 @@ alter table public.lessons drop column if exists attendance_marked_by;
 alter table public.lessons drop column if exists remarks_at;
 drop index if exists public.memberships_id_org;
 
--- ### UNDO 57 of 59 — db/migration_attendance_down.sql
+-- ### UNDO 58 of 60 — db/migration_attendance_down.sql
 -- Undo for migration_attendance.sql (run it BEFORE migration_billing_down.sql / migration_org_foundation_down.sql).
 -- WARNING: drops the attendance and trial values entered since.
 drop function if exists public.org_active_students_in_month(uuid, date);
@@ -7710,7 +7714,7 @@ alter table public.lessons drop constraint if exists lessons_attendance_check;
 alter table public.lessons drop column if exists attendance;
 alter table public.lessons drop column if exists trial;
 
--- ### UNDO 58 of 59 — db/migration_billing_down.sql
+-- ### UNDO 59 of 60 — db/migration_billing_down.sql
 -- Undo for migration_billing.sql (run it BEFORE migration_org_foundation_down.sql). Drops the billing tables and the gate.
 drop trigger if exists students_solo_limit on public.students;
 drop trigger if exists org_subscription_init on public.organisations;
@@ -7722,7 +7726,7 @@ drop function if exists public.org_free_limit();
 drop function if exists public.org_active_students(uuid);
 drop table if exists public.stripe_events, public.org_subscriptions cascade;
 
--- ### UNDO 59 of 59 — db/migration_org_foundation_down.sql
+-- ### UNDO 60 of 60 — db/migration_org_foundation_down.sql
 -- Undo db/migration_org_foundation.sql: back to the 2026-11 baseline. The original columns were never
 -- changed, so nothing of the tutors' data is lost; only the new organisation tables/columns go.
 -- WARNING: deletes every organisation, setting, membership, household and audit row created since.
