@@ -4,6 +4,7 @@
     pip install playwright && python -m playwright install chromium
     (cd tests && npm install)          # axe-core, for the accessibility check
     python3 tests/smoke.py
+    (Claude Code cloud: SMOKE_CHROMIUM=/opt/pw-browsers/chromium python3 tests/smoke.py)
 
 Never touches Supabase: the Supabase library is swapped for tests/supabase-stub-*.js (made-up
 students), and every request that leaves this machine is blocked.
@@ -86,7 +87,9 @@ def browser_checks():
                  "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)}
     checked = 0
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        # SMOKE_CHROMIUM: optional path to a Chromium binary, for machines whose pre-installed browser doesn't match
+        # this Playwright version (e.g. Claude Code cloud sessions: SMOKE_CHROMIUM=/opt/pw-browsers/chromium).
+        browser = p.chromium.launch(executable_path=os.environ.get("SMOKE_CHROMIUM") or None)
         for theme in ["light", "dark"]:
             for vp_name, vp in viewports.items():
                 ctx = browser.new_context(**vp)

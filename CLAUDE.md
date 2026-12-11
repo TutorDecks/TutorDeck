@@ -54,8 +54,22 @@ Preview and dev deployments also hit this live DB. So:
 - Shared helpers live on `window.TL` in assets/js/app.js; pages call `TL.requireAuth("navId", init)`.
 - Saved per-user state goes through `TL.store.get/set/remove` (keys `td:<uid>:<key>`), never raw localStorage —
   several tutors can share a browser. Only device-wide settings (Client view `td_client`) use localStorage directly.
-- No Node here. Syntax-check JS with JavaScriptCore by wrapping the file in `new Function`:
-  `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc -e "new Function(readFile('assets/js/ledger.js')); print('ok')"`
+- Syntax-check JS: `node --check assets/js/ledger.js` (Claude Code cloud has Node 22). On a Mac without Node, use
+  JavaScriptCore: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc -e "new Function(readFile('assets/js/ledger.js')); print('ok')"`
+
+## Working in Claude Code (cloud sessions)
+- Use the personal cloud environment **"TutorDeck"**. Its setup script installs Python Playwright 1.56 and
+  `tests/node_modules` (axe-core), and it sets `SMOKE_CHROMIUM=/opt/pw-browsers/chromium` (the container's own Chromium).
+  The setup script doesn't run on the Default environment, so install those by hand there:
+  `pip install playwright==1.56.0 && (cd tests && npm install)`.
+- Run tests before pushing (they use made-up students and never touch Supabase):
+  - `node --test tests/*.test.js`: unit tests (fast).
+  - `SMOKE_CHROMIUM=/opt/pw-browsers/chromium python3 tests/smoke.py`: same smoke suite as CI (`.github/workflows/checks.yml`).
+  - Browser checks: start `python3 tests/server.py 8765` in the background (serves cleanUrls + vercel.json headers,
+    so clean URLs work locally after all), then `node tests/<name>.check.js`.
+- A cloud session is given its own branch name (`claude/<name>`). Push there instead of `feature/<name>`, and point
+  the PR at `dev` (or at `main` only for a hotfix Raphael asked for). The rest of the branch workflow above still applies.
+- No Supabase dashboard here: migrations in `db/` are still run by a person in the Supabase SQL editor.
 
 ## Look & feel (TutorDeck house style, v150+)
 - Font: Manrope only. Colours: ink #13233F, accent teal #0F766E (the ONLY accent: primary buttons,
